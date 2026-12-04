@@ -1,4 +1,4 @@
-import { mkdir, writeFile, chmod, mkdtemp, rm, rename } from 'node:fs/promises';
+import { mkdir, writeFile, chmod, mkdtemp, rm, copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +34,9 @@ try {
     executable = join(temporary, 'cloudflared');
   }
   await chmod(executable, 0o755);
-  await rename(executable, join(binDir, executableName));
+  const installed = join(binDir, executableName);
+  await copyFile(executable, installed);
+  await chmod(installed, 0o755);
   console.log(execFileSync(join(binDir, executableName), ['--version'], { encoding: 'utf8' }).trim());
   console.log('Установлено в .bin/. Для запуска: npm run share');
 } finally { await rm(temporary, { recursive: true, force: true }); }

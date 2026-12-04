@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A minimal self-hosted video call for two",
+  "description": "Self-hosted group video calls and chat through Cloudflare Tunnel",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
