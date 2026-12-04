@@ -1,0 +1,23 @@
+{
+  "date":"2026-12-04",
+  "participants":3,
+  "checks":{
+    "bidirectionalChat":true,
+    "multilineText":true,
+    "htmlRenderedAsText":true,
+    "unreadBadge":1,
+    "historyAfterRejoin":3,
+    "historyForNewParticipantWithoutDuplicates":3,
+    "messagesAtEachParticipantAfterThirdReply":[4,4,4],
+    "peerMenuHiddenByDefault":true,
+    "peerMenuRightInset":12,
+    "nativeVideoControls":false,
+    "remoteNameBadge":{"width":58.375,"tileWidth":814,"left":12,"bottom":12},
+    "localNameBadge":{"width":76.09375,"tileWidth":180,"left":9,"bottom":9},
+    "chatVisibleInsideFullscreen":true,
+    "fullscreenExit":{"expanded":false,"nativeFullscreen":false,"exitButtonHidden":true},
+    "mobile320":{"horizontalOverflow":false,"toolbarWidth":296,"buttonWidths":[46,46,46,46,46,46]}
+  },
+  "transport":"Ordered encrypted WebRTC DataChannel, one per pair; no server or tunnel restart required",
+  "history":"Last 100 messages in browser memory; synchronized between active participants, not stored by the server"
+}

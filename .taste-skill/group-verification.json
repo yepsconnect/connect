@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-04",
+  "participantsTestedInBrowser": 3,
+  "defaultRoomCapacity": 6,
+  "host": {"connections":2,"audioIn":79330,"videoIn":332146,"audioOut":79433,"videoOut":218989,"framesDecoded":191},
+  "second": {"connections":2,"audioIn":81618,"videoIn":299761,"audioOut":81582,"videoOut":269867,"framesDecoded":194},
+  "third": {"connections":2,"audioIn":62876,"videoIn":120816,"audioOut":62890,"videoOut":263137,"framesDecoded":148},
+  "autoCopy": "Test clipboard received the exact room URL when the room was created; no separate copy click",
+  "localControls": "Hiding and muting the first remote at host changed only host; the second participant continued decoding both remote videos",
+  "fullscreen": {"width":1361,"height":1440,"viewportWidth":1361,"viewportHeight":1440},
+  "individualFullscreen": "Only selected participant remains visible; other connections stay active",
+  "groupEncoding": {"maxBitrate":600000,"maxFramerate":30,"degradationPreference":"maintain-framerate"},
+  "limitations": "Synthetic media on one machine verifies routing, controls, decoding and configuration. It does not measure internet performance or guarantee 30 fps on real devices."
+}

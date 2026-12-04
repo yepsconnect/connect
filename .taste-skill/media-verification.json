@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-04",
+  "scope": "Actual production app.js and signaling on an isolated local server, using synthetic video and audio in two browser tabs",
+  "host": {"state":"connected","audioIn":40470,"videoIn":173457,"audioOut":40477,"videoOut":180451,"framesDecoded":99,"audioDirection":"sendrecv","videoDirection":"sendrecv","transceivers":2},
+  "guest": {"state":"connected","audioIn":41044,"videoIn":183822,"audioOut":41037,"videoOut":175115,"framesDecoded":101,"audioDirection":"sendrecv","videoDirection":"sendrecv","transceivers":2},
+  "checks": ["bidirectional audio packets", "bidirectional decoded video", "camera off and on", "microphone off and on", "guest leaves and rejoins same room"],
+  "userConfirmedRealCall": true,
+  "userConfirmation": "Да, всё работает",
+  "fix": "Offerer creates the audio/video transceivers. Answerer waits for the remote offer, then attaches its tracks to those transceivers before creating the answer."
+}

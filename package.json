@@ -1,0 +1,20 @@
+{
+  "name": "connect",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A minimal self-hosted video call for two",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "share": "node scripts/share.js",
+    "test": "node --test",
+    "tunnel:install": "node scripts/install-cloudflared.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}
