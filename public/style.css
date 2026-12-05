@@ -324,3 +324,23 @@ body.in-call .toast{top:calc(76px + env(safe-area-inset-top,0px))}
 #pip svg{width:22px;height:22px}
 /* iPhone home-screen app whose viewport ends above the home indicator. */
 .short-viewport #call{--safe-b:0px}
+
+/* Phone lobby: the join screen is compact, and the main button is always on screen. */
+@media(max-width:540px){
+  main>#lobby{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+  main>#lobby #start{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:20;width:auto;min-height:56px;margin:0;font-size:16px;box-shadow:0 10px 32px #000c}
+  .route-room .hero-text,.route-room .lobby-details,.route-room #setup-description,.route-room #setup-label{display:none}
+  .route-room main>#lobby{min-height:0;padding-top:4px}
+  .route-room .workspace{margin-top:0}
+  .route-room .preview{min-height:0;height:clamp(200px,36svh,320px)}
+  .preview-placeholder{padding-bottom:64px}
+  .route-room .preview-placeholder{gap:8px;padding:12px 0 60px}
+  .preview-top{display:none}
+  .route-room .avatar-wrap{width:72px;height:72px}
+  .route-room .avatar-halo{display:none}
+  .route-room .avatar{width:56px;height:56px;font-size:22px}
+  .route-room #preview-message{font-size:12px}
+  .route-room .setup-form{padding:16px;gap:12px}
+  .route-room .setup-heading h2{margin:0;font-size:22px}
+  .route-room .setup-note{margin:0}
+}

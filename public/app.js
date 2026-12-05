@@ -69,6 +69,7 @@ function renderRoute() {
   routeGeneration++;
   if (inCall) endCall();
   inviteRoom = routeRoom(); room = inviteRoom; rememberRoom(inviteRoom);
+  document.documentElement.classList.toggle('route-room', !!inviteRoom);
   $('lobby').hidden = false; $('call').hidden = true; $('ended').hidden = true;
   $('invite-fallback').hidden = true;
   $('lobby-error').hidden = true;

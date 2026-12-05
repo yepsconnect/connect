@@ -37,6 +37,7 @@ const joinScreenText = [
   ['Приглашение скопируется сразу после создания комнаты.', 'Проверьте камеру и микрофон перед входом.'],
   ['<span>Вход по приглашению</span>', '<span>Повторный вход по той же ссылке</span>'],
   ['>Создать звонок<', '>Присоединиться к звонку<'],
+  ['<html lang="ru" ', '<html lang="ru" class="route-room" '],
 ];
 
 export function createApp({ publicUrl = process.env.PUBLIC_URL || '', iceServers, maxParticipants = Number(process.env.MAX_PARTICIPANTS) || 6, roomStorePath = process.env.ROOM_STORE_PATH || fileURLToPath(new URL('./.data/rooms.json', import.meta.url)) } = {}) {
