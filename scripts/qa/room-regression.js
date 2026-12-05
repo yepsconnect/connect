@@ -47,7 +47,7 @@ try {
   verify('noThumbnailFit',!$('local-fit'));
   verify('noFooter',!document.querySelector('footer'));
   verify('videoFillsViewport',Math.abs($('stage').getBoundingClientRect().height-innerHeight)<2);
-  verify('videoFitsByDefault',getComputedStyle($('local-video')).objectFit==='contain');
+  verify('thumbnailFills',getComputedStyle($('local-video')).objectFit==='cover');
   verify('timerInBottomPanel', $('timer').closest('.bottom-message') !== null);
   verify('removedCallCopy',!$('call').textContent.includes('Все в одной комнате') && !$('call').textContent.includes('Зашифрованный звонок') && !$('exit-fullscreen'));
   await pause(1100);
@@ -61,7 +61,7 @@ try {
   $('start').click();await until(()=>!$('call').hidden && !$('start').disabled);
   verify('joinPreservesHistory',history.length===length && location.pathname===path);
   verify('rejoinAcquiresMedia',$('local-video').srcObject.getTracks().some(track=>track.readyState==='live'));
-  $('hangup').click(); verify('hangupPreservesURL',location.pathname===path && !$('ended').hidden);
+  $('hangup').click(); verify('hangupAsksFirst',$('hangup-dialog').open && $('ended').hidden); $('hangup-cancel').click(); verify('hangupCancelKeepsCall',!$('hangup-dialog').open && $('ended').hidden); $('hangup').click(); $('hangup-confirm').click(); verify('hangupPreservesURL',location.pathname===path && !$('ended').hidden);
   $('rejoin').click();await until(()=>!$('call').hidden && !$('start').disabled);
   verify('rejoinSameRoom',location.pathname===path && history.length===length);
   const response = await fetch(path);

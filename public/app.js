@@ -19,6 +19,7 @@ const paths = {
   pip: '<rect x="2.5" y="4.5" width="19" height="15" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1"/>',
   expand: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/>',
   phone: '<path d="M3 10c5-5 13-5 18 0l1 5a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-3a13 13 0 0 0-8 0v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>',
+  hangup: '<path transform="translate(12 12) rotate(135) scale(.78) translate(-12 -12)" d="M13.83 16.57a1 1 0 0 0 1.21-.3l.36-.47A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.47.35a1 1 0 0 0-.29 1.23 14 14 0 0 0 6.39 6.39"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="m10 3-.7 3-2.5 1-2.7-.9-2 3.8 2.2 2.1v2.8L2 17l2 3.8 2.8-.9 2.5 1 .7 3h4l.7-3 2.5-1 2.8.9 2-3.8-2.2-2.2V12L22 9.9 20 6l-2.8.9-2.5-1L14 3z" transform="translate(1 0) scale(.92)"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>'
@@ -378,9 +379,8 @@ function renderRoom() {
   $('participant-count').textContent = `${peers.size+1} из ${config?.maxParticipants || 6} участников`;
   $('call-title').textContent = 'Комната';
   setStatus(peers.size ? connected ? 'На связи' : 'Соединяемся' : 'Ожидание',connected > 0);
-  $('stage').classList.toggle('is-group',peers.size > 1); $('participants').dataset.count = String(peers.size + (peers.size > 1 ? 1 : 0));
-  const local = document.querySelector('.local-tile');
-  if (peers.size > 1) $('participants').append(local); else $('stage').append(local);
+  // The own video always stays a floating thumbnail; only the other participants share the grid.
+  $('stage').classList.toggle('is-group',peers.size > 1); $('participants').dataset.count = String(peers.size);
   renderChatStatus(); renderPipButton();
 }
 function makePeer(id,offerer) {
@@ -594,7 +594,7 @@ $('fullscreen').onclick=()=>{ $('call-settings').close(); expanded?exitFullscree
 document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement && expanded) { expanded=false; renderFullscreen(); renderRoom(); } });
 document.addEventListener('keydown',e=>{if(e.key==='Escape' && expanded && !$('call-settings').open) exitFullscreen();});
 function endCall(description) {
-  $('call-settings').close();
+  $('call-settings').close(); $('hangup-dialog').close();
   inCall=false; document.body.classList.remove('in-call'); callGeneration++; socket?.close();
   setupMediaSession();
   for(const id of [...peers.keys()]) removePeer(id);
@@ -603,7 +603,11 @@ function endCall(description) {
   clearInterval(timerInterval); startedAt = undefined; renderMedia(); exitFullscreen(); $('call').hidden=true; $('lobby').hidden=true; $('ended').hidden=false;
   $('ended-title').setAttribute('tabindex','-1'); $('ended-title').focus(); $('ended-description').textContent=description || 'Вы можете снова войти в эту комнату по той же ссылке.';
 }
-$('hangup').onclick=()=>endCall(); $('restart').onclick=()=>navigate('/');
+// Leaving asks first; Escape, the backdrop or «Остаться» keep the call going.
+$('hangup').onclick=()=>{ closePeerMenus(); $('hangup-dialog').showModal(); };
+$('hangup-cancel').onclick=()=>$('hangup-dialog').close();
+$('hangup-dialog').onclick=event=>{ if (event.target===$('hangup-dialog')) $('hangup-dialog').close(); };
+$('hangup-confirm').onclick=()=>endCall(); $('restart').onclick=()=>navigate('/');
 $('rejoin').onclick=()=>{ renderRoute(); $('start').click(); };
 $('info-button').onclick=async()=>{ $('turn-info').textContent='Проверяем настройки…'; $('info').showModal(); try {const c=await loadConfig(); $('turn-info').textContent=c.hasTurn?'TURN настроен для соединений через закрытые сети.':'В некоторых мобильных и корпоративных сетях для связи потребуется TURN-сервер.';}catch{$('turn-info').textContent='Сервер недоступен.';} };
 $('close-info').onclick=()=>$('info').close();
