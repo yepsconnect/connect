@@ -1,15 +1,22 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
+  ['/video-settings.js', ['video-settings.js', 'text/javascript']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/entrance.js', ['entrance.js', 'text/javascript']],
   ['/style.css', ['style.css', 'text/css']],
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
+  ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
+  ['/icons/icon-192.png', ['icons/icon-192.png', 'image/png']],
+  ['/icons/icon-512.png', ['icons/icon-512.png', 'image/png']],
+  ['/icons/apple-touch-icon.png', ['icons/apple-touch-icon.png', 'image/png']],
   ['/share.jpg', ['share.jpg', 'image/jpeg']],
   ['/assets/system.js', ['assets/system.js', 'text/javascript']],
   ['/assets/ui/ui.js', ['assets/ui/ui.js', 'text/javascript']],
@@ -22,9 +29,27 @@ const assets = new Map([
   ['/assets/fonts/onest-500.ttf', ['assets/fonts/onest-500.ttf', 'font/ttf']],
 ]);
 
-export function createApp({ publicUrl = process.env.PUBLIC_URL || '', iceServers, maxParticipants = Number(process.env.MAX_PARTICIPANTS) || 6 } = {}) {
+export function createApp({ publicUrl = process.env.PUBLIC_URL || '', iceServers, maxParticipants = Number(process.env.MAX_PARTICIPANTS) || 6, roomStorePath = process.env.ROOM_STORE_PATH || fileURLToPath(new URL('./.data/rooms.json', import.meta.url)) } = {}) {
   maxParticipants = Math.max(2, Math.min(12, Math.floor(maxParticipants)));
   const rooms = new Map();
+  const roomIdPattern = /^[\w-]{24}$/;
+  let savedRooms = new Set();
+  if (roomStorePath) {
+    try {
+      const ids = JSON.parse(readFileSync(roomStorePath, 'utf8'));
+      if (!Array.isArray(ids) || !ids.every(id => typeof id === 'string' && roomIdPattern.test(id))) throw new Error('Invalid room registry');
+      savedRooms = new Set(ids);
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  function saveRoom(id) {
+    if (roomStorePath) {
+      mkdirSync(dirname(roomStorePath), { recursive: true });
+      const temporaryPath = `${roomStorePath}.tmp`;
+      writeFileSync(temporaryPath, JSON.stringify([...savedRooms, id]), { mode: 0o600 });
+      renameSync(temporaryPath, roomStorePath);
+    }
+    savedRooms.add(id);
+  }
   const configuredIce = iceServers || [{ urls: 'stun:stun.cloudflare.com:3478' }];
   if (!iceServers && process.env.TURN_URL) configuredIce.push({ urls: process.env.TURN_URL.split(','), username: process.env.TURN_USERNAME || '', credential: process.env.TURN_CREDENTIAL || '' });
   const server = http.createServer(async (req, res) => {
@@ -37,23 +62,30 @@ export function createApp({ publicUrl = process.env.PUBLIC_URL || '', iceServers
     if (path === '/api/rooms' && req.method === 'POST') {
       if (rooms.size >= 100) return json(res, 503, { error: 'Слишком много комнат. Попробуйте позже.' });
       const id = randomBytes(18).toString('base64url');
+      try { saveRoom(id); } catch { return json(res, 500, { error: 'Не удалось сохранить комнату.' }); }
       rooms.set(id, { peers: new Set(), created: Date.now() });
       return json(res, 201, { id });
     }
     if (!['GET', 'HEAD'].includes(req.method)) return json(res, 405, { error: 'Method not allowed' });
-    const asset = assets.get(path);
+    const asset = /^\/room\/[\w-]{24}\/?$/.test(path) ? assets.get('/') : assets.get(path);
     if (!asset) return json(res, 404, { error: 'Not found' });
     try {
       const data = await readFile(new URL(`./public/${asset[0]}`, import.meta.url));
-      res.writeHead(200, { 'Content-Type': /^(text\/|application\/json)/.test(asset[1]) ? `${asset[1]}; charset=utf-8` : asset[1] });
+      res.writeHead(200, { 'Content-Type': /^(text\/|application\/(?:json|manifest\+json))/.test(asset[1]) ? `${asset[1]}; charset=utf-8` : asset[1] });
       res.end(req.method === 'HEAD' ? undefined : data);
     } catch { json(res, 500, { error: 'Не удалось загрузить приложение' }); }
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 65536 });
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, 'http://localhost');
-    const room = rooms.get(url.searchParams.get('room'));
-    if (url.pathname !== '/signal' || !room) return socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+    const id = url.searchParams.get('room');
+    if (url.pathname !== '/signal' || !savedRooms.has(id)) return socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+    if (!rooms.has(id)) {
+      if (rooms.size >= 100) return socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+      rooms.set(id, { peers: new Set(), created: Date.now() });
+    }
+    const room = rooms.get(id);
+    if (!room) return socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
     if (room.peers.size >= maxParticipants) return socket.end('HTTP/1.1 409 Conflict\r\nConnection: close\r\n\r\n');
     wss.handleUpgrade(req, socket, head, ws => {
       // Capacity must be checked again after the asynchronous upgrade handshake.

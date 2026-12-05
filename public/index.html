@@ -12,6 +12,11 @@
   <meta name="twitter:card" content="summary_large_image">
   <!-- Canonical URL intentionally omitted: Cloudflare Quick Tunnel URLs are temporary. -->
   <title>connect — групповые видеозвонки</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="connect">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/assets/fonts/onest-400.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="/assets/system.css">
@@ -34,7 +39,7 @@
       <div class="hero-text"><h1 id="hero-h" data-enter-whole>Видеосвязь <span>для своих.</span></h1><p class="hero__lead">Создайте комнату, отправьте ссылку другу и говорите.<br>Камера, микрофон и показ экрана работают в браузере.</p></div>
       <div class="workspace app-frame hero__window" data-enter-media>
         <div class="preview" id="preview">
-          <div class="ambient" id="ambient" data-fx="gradient-mesh" data-fx-seed="42" data-fx-palette='{"bg":"#0c1716","surface":"#214c3e","ink":"#edf9d9","muted":"#93baa7","accent":"#c8ff6a"}' data-fx-params='{"speed":0.12,"warp":0.85,"relief":0.65,"softness":0.65,"tint":0.85,"calm":0.6,"calmX":0.5,"calmY":0.55}'></div>
+          <div class="ambient" id="ambient"></div>
           <video id="preview-video" autoplay playsinline muted aria-label="Предпросмотр вашей камеры"></video>
           <div class="preview-top"><span class="preview-tag"><span data-icon="video"></span> Предпросмотр</span></div>
           <div class="preview-placeholder" id="preview-placeholder"><div class="avatar-wrap"><div class="avatar-halo" aria-hidden="true"></div><div class="avatar" id="preview-avatar">Т</div></div><span id="preview-message">Камера ещё не включена</span><button class="btn btn--secondary preview-enable" id="preview-enable">Проверить камеру и звук</button></div>
@@ -51,13 +56,12 @@
       <div class="lobby-details"><span><span data-icon="lock"></span> Шифрование WebRTC</span><span id="room-limit">До 6 участников</span><span>Показ экрана</span></div>
     </div></section>
     <section id="call" class="call" aria-labelledby="call-title" hidden><div class="wrap call-wrap">
-      <div class="call-heading"><div class="call-heading-title"><span class="section-label" id="participant-count">Вы в комнате</span><h1 id="call-title">Ждём собеседника</h1></div><div class="call-meta"><span class="connection" id="connection" role="status"><i></i><span id="connection-text">Ожидание</span></span><span id="timer" aria-label="Длительность звонка">00:00</span><button id="exit-fullscreen" class="btn btn--secondary secondary" hidden>Свернуть комнату</button><button id="invite" class="btn btn--secondary secondary"><span data-icon="link"></span><span>Пригласить друга</span></button></div></div>
-      <div id="invite-fallback" class="invite-fallback" hidden><label for="invite-link">Приглашение в комнату</label><input id="invite-link" readonly aria-label="Ссылка приглашения"><span>Скопируйте ссылку и отправьте друзьям</span></div>
+      <div class="call-heading visually-hidden"><div class="call-heading-title"><span class="section-label" id="participant-count">Вы в комнате</span><h1 id="call-title">Комната</h1></div><div class="call-meta"><span class="connection" id="connection" role="status"><i></i><span id="connection-text">Ожидание</span></span></div></div>
       <div class="call-workspace" id="call-workspace">
       <div class="stage" id="stage">
         <div id="participants" class="participants" aria-label="Участники звонка"></div>
-        <div id="waiting" class="waiting"><div class="waiting-graphic" aria-hidden="true"><span data-icon="video"></span><span class="waiting-connector"></span><span data-icon="user"></span></div><h2 id="waiting-title">Комната готова</h2><p id="waiting-description">Приглашение скопировано. Отправьте его друзьям.</p><button id="copy-invite" class="btn btn--primary primary"><span data-icon="link"></span> Скопировать приглашение</button></div>
-        <div class="local-tile"><video id="local-video" autoplay playsinline muted aria-label="Ваше видео"></video><div class="local-avatar" id="local-avatar">Т</div><span class="local-name"><span id="local-name-text">Вы</span><span id="local-muted" data-icon="mic-off" hidden></span></span></div>
+        <div id="waiting" class="waiting"><div class="waiting-graphic" aria-hidden="true"><span data-icon="video"></span><span class="waiting-connector"></span><span data-icon="user"></span></div><h2 id="waiting-title">Комната готова</h2><p id="waiting-description">Приглашение скопировано. Отправьте его друзьям.</p></div>
+        <div class="local-tile"><button id="local-fit" class="btn btn--secondary local-fit" aria-label="Заполнить своё видео" aria-pressed="false" title="Заполнить своё видео" data-icon="fit"></button><video id="local-video" autoplay playsinline muted aria-label="Ваше видео"></video><div class="local-avatar" id="local-avatar">Т</div><span class="local-name"><span id="local-name-text">Вы</span><span id="local-muted" data-icon="mic-off" hidden></span></span></div>
       </div>
       <aside class="chat-panel" id="chat-panel" aria-labelledby="chat-heading" hidden>
         <div class="chat-header"><div><h2 id="chat-heading">Чат комнаты</h2><p id="chat-status">Сообщения этой комнаты</p></div><button id="close-chat" class="btn btn--secondary icon-button" aria-label="Закрыть чат" data-icon="close"></button></div>
@@ -65,11 +69,25 @@
         <form id="chat-form" class="chat-composer"><label class="chat-label" for="chat-input">Сообщение</label><textarea id="chat-input" maxlength="2000" rows="1" placeholder="Напишите сообщение…" enterkeyhint="send"></textarea><div class="chat-compose-bottom"><span>Enter — отправить</span><button id="chat-send" type="submit" class="btn btn--primary">Отправить</button></div><p id="chat-error" class="inline-error" role="alert" hidden></p></form>
       </aside>
       </div>
-      <div class="call-bottom"><span class="bottom-message"><span data-icon="lock"></span> Зашифрованный звонок</span><div class="toolbar" role="group" aria-label="Управление звонком"><button class="btn btn--secondary tool" id="mic" aria-label="Выключить микрофон" title="Микрофон"><span data-icon="mic"></span></button><button class="btn btn--secondary tool" id="camera" aria-label="Выключить камеру" title="Камера"><span data-icon="video"></span></button><span class="toolbar-divider" aria-hidden="true"></span><button class="btn btn--secondary tool" id="screen" aria-label="Показать экран" title="Показать экран"><span data-icon="screen"></span></button><button class="btn btn--secondary tool" id="fullscreen" aria-label="На весь экран" title="На весь экран"><span data-icon="expand"></span></button><button class="btn btn--secondary tool chat-toggle" id="chat-toggle" aria-label="Открыть чат" aria-controls="chat-panel" aria-expanded="false" title="Чат"><span data-icon="chat"></span><span id="chat-unread" class="chat-unread" hidden></span></button><button class="btn btn--secondary tool hangup" id="hangup" aria-label="Завершить звонок" title="Завершить звонок"><span data-icon="phone"></span></button></div><span class="bottom-right" id="call-quality">Плавность: авто</span></div>
+      <div class="call-bottom"><span class="bottom-message"><span id="timer" aria-label="Длительность звонка">00:00</span></span><div class="toolbar" role="group" aria-label="Управление звонком"><button class="btn btn--secondary tool" id="mic" aria-label="Выключить микрофон" title="Микрофон"><span data-icon="mic"></span></button><button class="btn btn--secondary tool" id="camera" aria-label="Выключить камеру" title="Камера"><span data-icon="video"></span></button><button class="btn btn--secondary tool" id="screen" aria-label="Показать экран" title="Показать экран"><span data-icon="screen"></span></button><button class="btn btn--secondary tool chat-toggle" id="chat-toggle" aria-label="Открыть чат" aria-controls="chat-panel" aria-expanded="false" title="Чат"><span data-icon="chat"></span><span id="chat-unread" class="chat-unread" hidden></span></button><button id="settings" class="btn btn--secondary tool" aria-label="Настройки звонка" aria-haspopup="dialog" aria-controls="call-settings" title="Настройки"><span data-icon="settings"></span></button><button class="btn btn--secondary tool hangup" id="hangup" aria-label="Завершить звонок" title="Завершить звонок"><span data-icon="phone"></span></button></div><span class="visually-hidden" id="call-quality">Плавность: авто</span></div>
+      <dialog id="call-settings" aria-labelledby="settings-title">
+        <button id="close-settings" class="btn btn--secondary icon-button close-dialog" data-icon="close" aria-label="Закрыть настройки"></button>
+        <h2 id="settings-title">Настройки звонка</h2>
+        <div class="settings-group"><h3>Приглашение</h3><button id="invite" class="btn btn--secondary"><span data-icon="link"></span>Скопировать приглашение</button>
+      <div id="invite-fallback" class="invite-fallback" hidden><label for="invite-link">Приглашение в комнату</label><input id="invite-link" readonly aria-label="Ссылка приглашения"><span>Скопируйте ссылку и отправьте друзьям</span></div>
+        </div>
+        <div class="settings-group"><h3>Вид звонка</h3><button id="zen-mode" class="btn btn--secondary settings-action" role="switch" aria-checked="false"><span>Дзен-режим</span><span class="toggle-state">Выключен</span></button><button class="btn btn--secondary settings-action" id="fullscreen" aria-label="На весь экран" title="На весь экран"><span data-icon="expand"></span><span>На весь экран</span></button></div>
+        <div class="settings-group"><h3>Видео</h3><p class="settings-description">Настройки применяются к вашему видео. Автоматический режим снижает нагрузку на телефон.</p>
+          <label for="video-quality">Качество видео</label><select id="video-quality"><option value="auto">Автоматически</option><option value="economy">Экономное · 15 кадров/с</option><option value="balanced">Сбалансированное · 24 кадра/с</option><option value="high">Высокое · 30 кадров/с</option></select>
+          <label for="video-resolution">Разрешение камеры</label><select id="video-resolution"><option value="auto">Автоматически</option><option value="360">360p</option><option value="480">480p</option><option value="720">720p · HD</option><option value="1080">1080p · Full HD</option></select>
+          <p class="settings-description">Фактическое разрешение зависит от камеры и соединения.</p>
+        </div>
+        <p id="settings-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+      </dialog>
     </div></section>
-    <section id="ended" class="ended" aria-labelledby="ended-title" hidden><div class="wrap"><div class="ended-icon" data-icon="phone"></div><h1 id="ended-title">Звонок завершён</h1><p id="ended-description">Чтобы поговорить снова, создайте новый звонок.</p><button id="restart" class="btn btn--primary primary">Вернуться на главную</button></div></section>
+    <section id="ended" class="ended" aria-labelledby="ended-title" hidden><div class="wrap"><div class="ended-icon" data-icon="phone"></div><h1 id="ended-title">Звонок завершён</h1><p id="ended-description">Вы можете снова войти в эту комнату по той же ссылке.</p><button id="rejoin" class="btn btn--primary primary">Вернуться в комнату</button><button id="restart" class="btn btn--secondary secondary">Вернуться на главную</button></div></section>
   </main>
-  <footer class="footer"><div class="wrap footer-inner"><span>connect <span class="footer-divider">/</span> видеосвязь для своих</span><span>Ваш компьютер — ваш сервер</span></div></footer>
+
   <dialog id="info" aria-labelledby="info-title"><button id="close-info" class="btn btn--secondary icon-button close-dialog" data-icon="close" aria-label="Закрыть"></button><span class="section-label">О приложении</span><h2 id="info-title">Звонок с вашего компьютера</h2><p>Запустите <code>npm run share</code>, создайте звонок и отправьте другу приглашение. Оставьте компьютер и терминал включёнными.</p><p>Cloudflare Tunnel открывает доступ к приложению. WebRTC передаёт зашифрованные видео и звук между браузерами — напрямую или через настроенный TURN.</p><p id="turn-info"></p><p class="dialog-note">В комнате может быть до 6 участников. Войти может любой, у кого есть приглашение: отправляйте его только своему собеседнику.</p></dialog>
   <div id="toast" class="toast" role="status" hidden></div>
   <noscript><div class="noscript-note">Для видеозвонков включите JavaScript в браузере.</div></noscript>

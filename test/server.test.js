@@ -17,7 +17,7 @@ async function rejected(url) {
   const ws=new WebSocket(url); ws.on('error',()=>{});
   return new Promise(resolve=>ws.on('unexpected-response',(_,res)=>{res.resume();ws.terminate();resolve(res.statusCode);}));
 }
-async function start(options) { const app=createApp(options); await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve)); return {app,base:`http://127.0.0.1:${app.server.address().port}`}; }
+async function start(options) { const app=createApp({roomStorePath:null,...options}); await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve)); return {app,base:`http://127.0.0.1:${app.server.address().port}`}; }
 
 test('serves connect, effects, and fonts without exposing private project files',async()=>{
   const {app,base}=await start({publicUrl:'https://example.trycloudflare.com'});
@@ -59,4 +59,37 @@ test('TURN configuration and custom participant limit can be supplied',async()=>
   const iceServers=[{urls:'turns:turn.example.com:5349',username:'test',credential:'test'}];
   const {app,base}=await start({iceServers,maxParticipants:8});
   try{const c=await(await fetch(base+'/api/config')).json();assert.deepEqual(c.iceServers,iceServers);assert.equal(c.hasTurn,true);assert.equal(c.maxParticipants,8);}finally{await app.close();}
+});
+
+test('room URLs support reloads and install assets have valid metadata',async()=>{
+  const {app,base}=await start();
+  try {
+    const {id}=await(await fetch(base+'/api/rooms',{method:'POST'})).json();
+    for (const suffix of [`/room/${id}`,`/room/${id}/`]) {
+      const page=await fetch(base+suffix); assert.equal(page.status,200); assert.match(await page.text(),/href="\/manifest.webmanifest"/);
+      assert.equal((await fetch(base+suffix,{method:'HEAD'})).status,200);
+    }
+    assert.equal((await fetch(base+'/room/invalid')).status,404);
+    const res=await fetch(base+'/manifest.webmanifest'); assert.match(res.headers.get('content-type'),/application\/manifest\+json/);
+    const manifest=await res.json();assert.equal(manifest.display,'standalone');assert.equal(manifest.start_url,'/');assert.equal(manifest.scope,'/');
+    for (const asset of [...manifest.icons,{src:'/icons/apple-touch-icon.png',sizes:'180x180'}]) {
+      const icon=await fetch(base+asset.src);assert.equal(icon.status,200);assert.equal(icon.headers.get('content-type'),'image/png');
+      const bytes=Buffer.from(await icon.arrayBuffer());const size=Number(asset.sizes.split('x')[0]);assert.equal(bytes.readUInt32BE(16),size);assert.equal(bytes.readUInt32BE(20),size);
+    }
+  }finally{await app.close();}
+});
+
+test('saved room IDs can be rejoined after all users leave and the server restarts',async()=>{
+  const {mkdtemp,rm}=await import('node:fs/promises');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+  const directory=await mkdtemp(join(tmpdir(),'connect-rooms-'));const roomStorePath=join(directory,'rooms.json');
+  let current=await start({roomStorePath});let client;
+  try {
+    const {id}=await(await fetch(current.base+'/api/rooms',{method:'POST'})).json();
+    client=connect(`${current.base.replace('http:','ws:')}/signal?room=${id}`);assert.equal((await client.next()).type,'joined');
+    await new Promise(resolve=>{client.on('close',resolve);client.close();});
+    await current.app.close();current=await start({roomStorePath});
+    client=connect(`${current.base.replace('http:','ws:')}/signal?room=${id}`);assert.equal((await client.next()).type,'joined');
+    assert.equal(await rejected(`${current.base.replace('http:','ws:')}/signal?room=${'x'.repeat(24)}`),404);
+    assert.equal((await fetch(current.base+'/.data/rooms.json')).status,404);
+  }finally{client?.terminate();await current.app.close();await rm(directory,{recursive:true,force:true});}
 });

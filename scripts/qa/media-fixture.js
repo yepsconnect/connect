@@ -1,4 +1,5 @@
 // Test-only synthetic devices. This file is not served by the production app.
+const regressionMode = new URLSearchParams(location.search).has('regression');
 const canvas = document.createElement('canvas');
 canvas.width = 640; canvas.height = 360;
 const context = canvas.getContext('2d');
@@ -14,7 +15,8 @@ const destination = audioContext.createMediaStreamDestination();
 const oscillator = audioContext.createOscillator(); oscillator.frequency.value = 440; oscillator.connect(destination); oscillator.start();
 document.addEventListener('click', () => audioContext.resume(), { once: true });
 Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { configurable: true, value: async constraints => {
-  await audioContext.resume();
+  window.testMediaConstraints = constraints;
+  if (!regressionMode) await audioContext.resume();
   return new MediaStream([
     ...(constraints.video ? video.getVideoTracks().map(t => t.clone()) : []),
     ...(constraints.audio ? destination.stream.getAudioTracks().map(t => t.clone()) : []),
@@ -25,6 +27,7 @@ Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
   writeText: async text => { copiedInvitation=text; },
   write: async items => { copiedInvitation=await (await items[0].getType('text/plain')).text(); }
 } });
+if (regressionMode) delete navigator.clipboard.write;
 const NativePeer = RTCPeerConnection;
 const peers = [];
 window.RTCPeerConnection = class extends NativePeer { constructor(config) { super(config); peers.push(this); } };

@@ -4,3 +4,5 @@ node_modules/
 *.log
 .bin/
 /releases/
+
+.data/

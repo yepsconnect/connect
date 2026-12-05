@@ -1,3 +1,4 @@
+import { videoProfile, qualityChoices, resolutionChoices } from '/video-settings.js';
 const $ = id => document.getElementById(id);
 const paths = {
   connect: '<circle cx="9" cy="12" r="6"/><circle cx="16" cy="12" r="6"/>',
@@ -14,23 +15,70 @@ const paths = {
   spark: '<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>',
   link: '<path d="m10 13 4-4M8 15l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 3 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 1)"/>',
   screen: '<rect x="2" y="3" width="20" height="14" rx="3"/><path d="M8 21h8m-4-4v4m-3-12 3-3 3 3m-3-3v7"/>',
+  fit: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 3v18M16 3v18"/>',
   expand: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/>',
   phone: '<path d="M3 10c5-5 13-5 18 0l1 5a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-3a13 13 0 0 0-8 0v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="m10 3-.7 3-2.5 1-2.7-.9-2 3.8 2.2 2.1v2.8L2 17l2 3.8 2.8-.9 2.5 1 .7 3h4l.7-3 2.5-1 2.8.9 2-3.8-2.2-2.2V12L22 9.9 20 6l-2.8.9-2.5-1L14 3z" transform="translate(1 0) scale(.92)"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>'
 };
 function icon(name) { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.video}</svg>`; }
 document.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
+const lowPower = navigator.userAgentData?.mobile === true || matchMedia('(pointer: coarse)').matches || matchMedia('(max-width: 820px)').matches;
+const videoPreferences = { quality:'auto', resolution:'auto' };
+try {
+  const saved = JSON.parse(localStorage.getItem('connect-video-settings') || '{}');
+  if (qualityChoices.includes(saved.quality)) videoPreferences.quality = saved.quality;
+  if (resolutionChoices.includes(saved.resolution)) videoPreferences.resolution = saved.resolution;
+} catch {}
+function currentVideoProfile(extra = {}) { return videoProfile({...videoPreferences,lowPower,group:peers.size>1,...extra}); }
+function cameraConstraints() {
+  const profile = currentVideoProfile();
+  return { width:{ideal:profile.width,max:profile.width}, height:{ideal:profile.height,max:profile.width}, frameRate:{ideal:profile.frameRate,max:profile.frameRate}, facingMode:'user' };
+}
 let config, socket, room, shareStream, startedAt, timerInterval, toastTimeout;
 let stream = new MediaStream();
 const peers = new Map();
 let inCall = false, acquiring = false, micOn = true, cameraOn = true, callGeneration = 0;
-let focusedPeer = null, expanded = false;
+let expanded = false;
 let fullscreenOperation = 0;
 let chatOpen = false, unreadChat = 0;
 const chatIdentity = crypto.randomUUID();
 const chatMessages = [], seenChat = new Set();
-const inviteRoom = new URLSearchParams(location.hash.slice(1)).get('room');
+let chatRoom;
+function routeRoom() { return location.pathname.match(/^\/room\/([\w-]{24})\/?$/)?.[1] || null; }
+let inviteRoom = routeRoom();
+const legacyRoom = new URLSearchParams(location.hash.slice(1)).get('room');
+if (!inviteRoom && /^[\w-]{24}$/.test(legacyRoom || '')) {
+  inviteRoom = legacyRoom;
+  history.replaceState(null, '', `/room/${inviteRoom}`);
+}
+let routeGeneration = 0;
+function navigate(path) {
+  if (location.pathname !== path) history.pushState(null, '', path);
+  renderRoute();
+}
+function renderRoute() {
+  routeGeneration++;
+  if (inCall) endCall();
+  inviteRoom = routeRoom(); room = inviteRoom;
+  $('lobby').hidden = false; $('call').hidden = true; $('ended').hidden = true;
+  $('invite-fallback').hidden = true;
+  $('lobby-error').hidden = true;
+  $('waiting-description').textContent = 'Отправьте приглашение друзьям.';
+  $('start-label').textContent = inviteRoom ? 'Присоединиться к звонку' : 'Создать звонок';
+  $('setup-label').textContent = inviteRoom ? 'Вас пригласили' : 'Готовы к разговору';
+  $('setup-title').textContent = inviteRoom ? 'Войти в комнату' : 'Новый звонок';
+  $('setup-description').textContent = inviteRoom ? 'Проверьте камеру и микрофон перед входом.' : 'Приглашение скопируется сразу после создания комнаты.';
+  $('setup-note').lastElementChild.textContent = inviteRoom ? 'Повторный вход по той же ссылке' : 'Вход по приглашению';
+  renderMedia();
+}
+window.addEventListener('popstate', renderRoute);
+window.addEventListener('pageshow',event=>{ if(event.persisted) renderRoute(); });
+document.querySelector('.brand').addEventListener('click', event => {
+  if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault(); navigate('/');
+});
 try { $('name').value = localStorage.getItem('connect-name') || localStorage.getItem('telemost-name') || ''; } catch {}
 function updateName() {
   const name = $('name').value.trim();
@@ -52,11 +100,11 @@ function renderMedia() {
   $('ambient').hidden = video || inCall;
   if (video || inCall) $('ambient').__fx?.pause();
   else if (!document.querySelector('.ambient .loop-pause.is-paused')) $('ambient').__fx?.resume();
-  $('local-video').srcObject = shareStream || stream;
+  $('local-video').srcObject = inCall ? shareStream || stream : null;
   const tile = document.querySelector('.local-tile');
   tile.classList.toggle('has-video', video || !!shareStream); tile.classList.toggle('is-sharing', !!shareStream);
   $('local-avatar').hidden = video || !!shareStream;
-  $('preview-video').srcObject = stream;
+  $('preview-video').srcObject = inCall ? null : stream;
   $('preview-message').textContent = stream.getTracks().length ? 'Камера выключена' : 'Камера ещё не включена';
   $('preview-enable').hidden = stream.getTracks().length > 0;
   for (const [kind, ids] of [['audio', ['mic', 'preview-mic']], ['video', ['camera', 'preview-camera']]]) {
@@ -79,7 +127,7 @@ async function acquireMedia() {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('Для камеры нужен HTTPS или localhost.');
   acquiring = true;
   try {
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30},facingMode:'user'} }); }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:cameraConstraints() }); }
     catch (e) {
       if (!['NotFoundError','NotReadableError','OverconstrainedError'].includes(e.name)) throw e;
       stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
@@ -101,10 +149,14 @@ async function replaceOutgoing(kind, track) {
 async function toggle(kind) {
   if (acquiring) return;
   const track = stream.getTracks().find(t => t.kind === kind && t.readyState === 'live');
-  if (track) { if (kind === 'audio') micOn = !micOn; else cameraOn = !cameraOn; track.enabled = kind === 'audio' ? micOn : cameraOn; }
+  if (track && kind === 'video') {
+    cameraOn = false; stream.removeTrack(track); track.stop();
+    if (!shareStream) await replaceOutgoing('video', null);
+  }
+  else if (track) { if (kind === 'audio') micOn = !micOn; else cameraOn = !cameraOn; track.enabled = kind === 'audio' ? micOn : cameraOn; }
   else {
     try {
-      const next = await navigator.mediaDevices.getUserMedia({audio:kind === 'audio',video:kind === 'video' ? {width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30,max:30}} : false});
+      const next = await navigator.mediaDevices.getUserMedia({audio:kind === 'audio',video:kind === 'video' ? cameraConstraints() : false});
       const added = next.getTracks()[0]; stream.addTrack(added);
       if (kind === 'audio') micOn = true; else { cameraOn = true; added.contentHint = 'motion'; }
       if (!(kind === 'video' && shareStream)) await replaceOutgoing(kind, added);
@@ -115,13 +167,8 @@ async function toggle(kind) {
 }
 for (const id of ['mic','preview-mic']) $(id).onclick = () => toggle('audio');
 for (const id of ['camera','preview-camera']) $(id).onclick = () => toggle('video');
-if (inviteRoom) {
-  $('start-label').textContent = 'Присоединиться к звонку'; $('setup-label').textContent = 'Вас пригласили';
-  $('setup-title').textContent = 'Войти в комнату'; $('setup-description').textContent = 'Проверьте камеру и микрофон перед входом.';
-  $('setup-note').lastElementChild.textContent = 'Групповое приглашение';
-}
 async function loadConfig() { const response = await fetch('/api/config'); if (!response.ok) throw new Error('Сервер недоступен.'); return response.json(); }
-function inviteUrl() { return `${(config.publicUrl || location.origin).replace(/\/$/,'')}/#room=${room}`; }
+function inviteUrl() { return `${(config.publicUrl || location.origin).replace(/\/$/,'')}/room/${room}`; }
 async function writeInvitation(url) {
   try { await navigator.clipboard.writeText(url); return true; }
   catch {
@@ -132,11 +179,14 @@ async function writeInvitation(url) {
 }
 function showInvitation(url) {
   $('invite-link').value = url; $('invite-fallback').hidden = false;
+  if (!$('call-settings').open) $('call-settings').showModal();
   $('invite-link').focus(); $('invite-link').select(); toast('Автокопирование недоступно. Скопируйте выделенную ссылку.');
 }
 $('start').onclick = async () => {
+  if ($('start').disabled) return;
   if (acquiring) return toast('Дождитесь доступа к устройствам.');
   $('start').disabled = true; $('lobby-error').hidden = true;
+  const navigation = routeGeneration, joiningRoom = inviteRoom;
   let fulfillCopy, eagerCopy;
   // Safari requires clipboard.write to start inside the click, before network/media awaits.
   if (!inviteRoom && navigator.clipboard?.write && window.ClipboardItem) {
@@ -148,25 +198,38 @@ $('start').onclick = async () => {
     if (config.protocol !== 2) throw new Error('Сервер обновляется для групповых звонков. Попробуйте чуть позже.');
     $('room-limit').textContent = `До ${config.maxParticipants} участников`;
     if (!stream.getTracks().length) { try { await acquireMedia(); } catch(e) { toast(mediaError(e)); } }
-    if (inviteRoom) room = inviteRoom;
+    if (navigation !== routeGeneration) { stream.getTracks().forEach(t=>t.stop()); stream = new MediaStream(); renderMedia(); return; }
+    if (joiningRoom) room = joiningRoom;
     else {
       const response = await fetch('/api/rooms',{method:'POST'});
       if (!response.ok) throw new Error('Не удалось создать комнату.');
-      room = (await response.json()).id; history.replaceState(null,'',`#room=${room}`);
+      const created = (await response.json()).id;
+      if (navigation !== routeGeneration) return;
+      room = created; history.pushState(null, '', `/room/${room}`); inviteRoom = room;
     }
     const url = inviteUrl(); fulfillCopy?.(new Blob([url],{type:'text/plain'}));
     join();
-    if (!inviteRoom) {
+    if (!joiningRoom) {
+      const generation = callGeneration;
       const copied = eagerCopy ? await eagerCopy : await writeInvitation(url);
+      if (!inCall || generation !== callGeneration) return;
       if (copied) { toast('Приглашение скопировано. Отправьте его друзьям.'); $('waiting-description').textContent = 'Приглашение уже в буфере обмена. Отправьте его друзьям.'; }
       else showInvitation(url);
     }
-  } catch(e) { fulfillCopy?.(new Blob([''],{type:'text/plain'})); $('lobby-error').textContent = e.message; $('lobby-error').hidden = false; }
-  finally { $('start').disabled = false; }
+  } catch(e) { fulfillCopy?.(new Blob([''],{type:'text/plain'})); if(navigation === routeGeneration) { $('lobby-error').textContent = e.message; $('lobby-error').hidden = false; } }
+  finally { fulfillCopy?.(new Blob([''],{type:'text/plain'})); $('start').disabled = false; }
 };
 function join() {
-  inCall = true; const generation = ++callGeneration;
-  $('lobby').hidden = true; $('call').hidden = false; renderMedia(); renderRoom();
+  if (chatRoom !== room) {
+    chatMessages.length = 0; seenChat.clear(); unreadChat = 0;
+    $('chat-messages').replaceChildren(); $('chat-empty').hidden = false; $('chat-unread').hidden = true;
+    $('chat-input').value = ''; $('chat-error').hidden = true;
+    chatRoom = room;
+  }
+  inCall = true; document.body.classList.add('in-call'); const generation = ++callGeneration;
+  $('lobby').hidden = true; $('ended').hidden = true; $('call').hidden = false;
+  startedAt = Date.now(); updateTimer(); clearInterval(timerInterval); timerInterval = setInterval(updateTimer,1000);
+  renderMedia(); renderRoom();
   $('call-title').setAttribute('tabindex','-1'); $('call-title').focus(); setStatus('Подключение');
   socket = new WebSocket(`${location.protocol === 'https:'?'wss:':'ws:'}//${location.host}/signal?room=${encodeURIComponent(room)}`);
   socket.onmessage = event => {
@@ -185,7 +248,7 @@ function join() {
 }
 function createTile(peer) {
   const tile = document.createElement('article'); tile.className = 'peer-tile'; tile.dataset.peerId = peer.id;
-  tile.innerHTML = '<video autoplay playsinline disablepictureinpicture></video><div class="peer-placeholder"><span class="peer-avatar"></span><span class="peer-hint">Подключаемся…</span></div><span class="peer-name"></span><button class="btn btn--secondary peer-menu-toggle" aria-expanded="false"></button><div class="peer-controls" hidden><button class="btn btn--secondary peer-control peer-audio"></button><button class="btn btn--secondary peer-control peer-video"></button><button class="btn btn--secondary peer-control peer-expand"></button></div>';
+  tile.innerHTML = '<video autoplay playsinline disablepictureinpicture></video><div class="peer-placeholder"><span class="peer-avatar"></span><span class="peer-hint">Подключаемся…</span></div><span class="peer-name"></span><button class="btn btn--secondary peer-menu-toggle" aria-expanded="false"></button><div class="peer-controls" hidden><button class="btn btn--secondary peer-control peer-audio"></button><button class="btn btn--secondary peer-control peer-video"></button><button class="btn btn--secondary peer-control peer-fit"></button></div>';
   peer.tile = tile; peer.video = tile.querySelector('video'); peer.hint = tile.querySelector('.peer-hint');
   peer.video.controls = false; peer.video.setAttribute('aria-label','Видео участника'); peer.video.srcObject = peer.remoteStream;
   const menu = tile.querySelector('.peer-controls'), toggle = tile.querySelector('.peer-menu-toggle');
@@ -199,7 +262,7 @@ function createTile(peer) {
   tile.querySelector('.peer-video').onclick = () => {
     peer.localHidden = !peer.localHidden; peer.remoteStream.getVideoTracks().forEach(t => { t.enabled = !peer.localHidden; }); renderPeer(peer); closePeerMenus();
   };
-  tile.querySelector('.peer-expand').onclick = () => { closePeerMenus(); focusedPeer = focusedPeer === peer.id ? null : peer.id; renderRoom(); if (!expanded && !document.fullscreenElement) enterFullscreen(); };
+  tile.querySelector('.peer-fit').onclick = () => { peer.cover = !peer.cover; renderPeer(peer); closePeerMenus(); };
   $('participants').append(tile); renderPeer(peer);
 }
 function renderPeer(peer) {
@@ -209,12 +272,14 @@ function renderPeer(peer) {
   peer.tile.querySelector('.peer-avatar').textContent = peer.name[0].toUpperCase();
   peer.video.setAttribute('aria-label',`Видео: ${peer.name}`);
   if (peer.pc.connectionState === 'connected') peer.hint.textContent = peer.localHidden ? 'Видео скрыто у вас' : peer.camera || peer.screen ? 'Ожидаем видео…' : 'Камера выключена';
-  const audio = peer.tile.querySelector('.peer-audio'), video = peer.tile.querySelector('.peer-video'), expand = peer.tile.querySelector('.peer-expand');
+  const audio = peer.tile.querySelector('.peer-audio'), video = peer.tile.querySelector('.peer-video'), fit = peer.tile.querySelector('.peer-fit');
   audio.innerHTML = icon(peer.localMuted?'volume-off':'volume') + `<span>${peer.localMuted?'Включить':'Выключить'} звук у себя</span>`; audio.classList.toggle('off',peer.localMuted); audio.setAttribute('aria-pressed',String(peer.localMuted));
   audio.setAttribute('aria-label',`${peer.localMuted?'Включить':'Выключить'} звук ${peer.name} для себя`); audio.title = `${peer.localMuted?'Включить':'Выключить'} звук для себя`;
   video.innerHTML = icon(peer.localHidden?'video-off':'video') + `<span>${peer.localHidden?'Показать':'Скрыть'} видео у себя</span>`; video.classList.toggle('off',peer.localHidden); video.setAttribute('aria-pressed',String(peer.localHidden));
   video.setAttribute('aria-label',`${peer.localHidden?'Показать':'Скрыть'} видео ${peer.name} для себя`); video.title = `${peer.localHidden?'Показать':'Скрыть'} видео для себя`;
-  expand.innerHTML = icon('expand') + '<span>Развернуть участника</span>'; expand.setAttribute('aria-label',`Развернуть видео ${peer.name}`); expand.title = 'Развернуть участника';
+  peer.tile.classList.toggle('video-cover',!!peer.cover);
+  const fitLabel = peer.cover ? 'Вписать видео целиком' : 'Заполнить окно видео';
+  fit.innerHTML = icon('fit') + `<span>${fitLabel}</span>`; fit.setAttribute('aria-label',`${fitLabel}: ${peer.name}`); fit.setAttribute('aria-pressed',String(!!peer.cover));
   peer.tile.querySelector('.peer-menu-toggle').setAttribute('aria-label',`Настройки участника ${peer.name}`);
 }
 function closePeerMenus() {
@@ -222,7 +287,7 @@ function closePeerMenus() {
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.peer-controls, .peer-menu-toggle')) closePeerMenus(); });
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
+  if (e.key !== 'Escape' || $('call-settings').open) return;
   const menu = [...peers.values()].find(p => !p.tile.querySelector('.peer-controls').hidden);
   if (menu) { closePeerMenus(); menu.tile.querySelector('.peer-menu-toggle').focus(); e.stopImmediatePropagation(); }
   else if (chatOpen) { setChatOpen(false); e.stopImmediatePropagation(); }
@@ -231,15 +296,11 @@ function renderRoom() {
   const connected = [...peers.values()].filter(p => p.pc.connectionState === 'connected').length;
   $('waiting').hidden = peers.size > 0; $('participants').hidden = peers.size === 0;
   $('participant-count').textContent = `${peers.size+1} из ${config?.maxParticipants || 6} участников`;
-  $('call-title').textContent = peers.size ? 'Все в одной комнате' : 'Пригласите друзей';
+  $('call-title').textContent = 'Комната';
   setStatus(peers.size ? connected ? 'На связи' : 'Соединяемся' : 'Ожидание',connected > 0);
   $('stage').classList.toggle('is-group',peers.size > 1); $('participants').dataset.count = String(peers.size + (peers.size > 1 ? 1 : 0));
   const local = document.querySelector('.local-tile');
   if (peers.size > 1) $('participants').append(local); else $('stage').append(local);
-  if (focusedPeer && !peers.has(focusedPeer)) focusedPeer = null;
-  $('stage').classList.toggle('has-focus',!!focusedPeer);
-  for (const peer of peers.values()) peer.tile.classList.toggle('is-focused',peer.id === focusedPeer);
-  if (connected && !startedAt) { startedAt = Date.now(); timerInterval = setInterval(updateTimer,1000); }
   renderChatStatus();
 }
 function makePeer(id,offerer) {
@@ -279,7 +340,7 @@ document.addEventListener('pointerdown',() => { for(const peer of peers.values()
 async function onPeerSignal(peer,msg) {
   const pc = peer.pc;
   if (msg.type === 'ready') {
-    send({type:'profile',to:peer.id,name:$('name').value.trim().slice(0,40) || 'Участник'}); mediaMessage(peer.id);
+    send({type:'profile',to:peer.id,name:$('name').value.trim().slice(0,40) || 'Участник',lowPower}); mediaMessage(peer.id);
     if(msg.initiator) { await pc.setLocalDescription(await pc.createOffer()); send({type:'offer',to:peer.id,description:pc.localDescription}); }
   } else if(msg.type === 'offer') {
     await pc.setRemoteDescription(msg.description);
@@ -288,22 +349,51 @@ async function onPeerSignal(peer,msg) {
     await pc.setLocalDescription(await pc.createAnswer()); send({type:'answer',to:peer.id,description:pc.localDescription}); await tuneSenders();
   } else if(msg.type === 'answer') { await pc.setRemoteDescription(msg.description); for(const c of peer.candidates) await pc.addIceCandidate(c); peer.candidates=[]; await tuneSenders(); }
   else if(msg.type === 'candidate' && msg.candidate) { if(pc.remoteDescription) await pc.addIceCandidate(msg.candidate); else peer.candidates.push(msg.candidate); }
-  else if(msg.type === 'profile') { peer.name = typeof msg.name === 'string' ? msg.name.slice(0,40) || 'Участник' : 'Участник'; renderPeer(peer); }
+  else if(msg.type === 'profile') { peer.name = typeof msg.name === 'string' ? msg.name.slice(0,40) || 'Участник' : 'Участник'; peer.lowPower = msg.lowPower === true; renderPeer(peer); await tuneSenders(); }
   else if(msg.type === 'media') { peer.camera=!!msg.camera; peer.screen=!!msg.screen; renderPeer(peer); }
 }
-async function tuneSenders() {
+const cameraProfiles = new WeakMap();
+let cameraTuning = Promise.resolve(), senderTuning = Promise.resolve();
+function tuneSenders() {
+  const next = senderTuning.then(applySenderTuning);
+  senderTuning = next.catch(()=>{});
+  return next;
+}
+async function applySenderTuning() {
   const group = peers.size > 1;
-  $('call-quality').textContent = group ? 'Плавность: 360p · до 30 fps' : 'Качество: авто · до 30 fps';
+  const frameRate = currentVideoProfile().frameRate;
+  const qualityLabel = {auto:'Авто',economy:'Экономное',balanced:'Сбалансированное',high:'Высокое'}[videoPreferences.quality];
+  $('call-quality').textContent = `${qualityLabel} · до ${frameRate} fps`;
+  // Serialize camera changes: peer events often arrive together during negotiation.
+  const track = stream.getVideoTracks().find(track => track.readyState === 'live');
+  const profile = JSON.stringify(cameraConstraints());
+  if (track && cameraProfiles.get(track) !== profile) {
+    cameraProfiles.set(track,profile);
+    cameraTuning = cameraTuning.then(async () => {
+      if (track.readyState !== 'live') return;
+      try { await track.applyConstraints(cameraConstraints()); } catch {
+        cameraProfiles.delete(track); $('settings-feedback').textContent = 'Камера не поддерживает эти параметры. Продолжаем с доступным качеством.';
+      }
+    });
+  }
+  await cameraTuning;
   await Promise.allSettled([...peers.values()].map(async peer => {
     const sender = peer.pc.getTransceivers().find(t => t.receiver.track.kind === 'video')?.sender;
     if(!sender?.track || peer.pc.signalingState !== 'stable') return;
     const params = sender.getParameters(); if(!params.encodings?.length) return;
-    const height = sender.track.getSettings().height || 720;
-    for(const encoding of params.encodings) { encoding.maxBitrate=shareStream ? 1200000 : group ? 600000 : 1600000; encoding.maxFramerate=30; encoding.scaleResolutionDownBy=shareStream ? 1 : group ? Math.max(1,height/360) : 1; }
-    params.degradationPreference = shareStream ? 'maintain-resolution' : 'maintain-framerate';
+    const profile = currentVideoProfile({receiverLowPower:peer.lowPower,screen:!!shareStream});
+    const settings = sender.track.getSettings();
+    const shortSide = Math.min(settings.width || 1280, settings.height || 720);
+    for(const encoding of params.encodings) {
+      encoding.maxBitrate = profile.maxBitrate;
+      encoding.maxFramerate = profile.frameRate;
+      encoding.scaleResolutionDownBy = shareStream ? 1 : Math.max(1,shortSide/profile.height);
+    }
+    params.degradationPreference = shareStream ? 'maintain-resolution' : 'balanced';
     await sender.setParameters(params);
   }));
 }
+
 function removePeer(id) {
   const peer=peers.get(id); if(!peer) return;
   peer.pc.onconnectionstatechange=null; peer.pc.ontrack=null; peer.pc.onicecandidate=null; peer.pc.close(); peer.video.srcObject=null; peer.tile.remove(); peers.delete(id);
@@ -311,20 +401,37 @@ function removePeer(id) {
 }
 function updateTimer() { const seconds=Math.floor((Date.now()-startedAt)/1000); $('timer').textContent=[Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':'); }
 async function copyInvite() {
-  try { config=await loadConfig(); const url=inviteUrl(); if(await writeInvitation(url)) toast('Приглашение скопировано.'); else showInvitation(url); } catch { toast('Не удалось получить приглашение. Проверьте сервер.'); }
+  try { config=await loadConfig(); const url=inviteUrl(); if(await writeInvitation(url)) { $('settings-feedback').textContent='Приглашение скопировано.'; if (!$('call-settings').open) toast('Приглашение скопировано.'); } else showInvitation(url); } catch { toast('Не удалось получить приглашение. Проверьте сервер.'); }
 }
-$('invite').onclick=$('copy-invite').onclick=copyInvite;
+$('invite').onclick=copyInvite;
+$('settings').onclick=()=>{ closePeerMenus(); $('settings-feedback').textContent=''; $('call-settings').showModal(); };
+$('close-settings').onclick=()=>$('call-settings').close();
+$('video-quality').value=videoPreferences.quality;
+$('video-resolution').value=videoPreferences.resolution;
+let preferenceGeneration = 0;
+for (const [id,key] of [['video-quality','quality'],['video-resolution','resolution']]) $(id).addEventListener('change',async()=>{
+  const generation = ++preferenceGeneration;
+  videoPreferences[key] = $(id).value;
+  try { localStorage.setItem('connect-video-settings',JSON.stringify(videoPreferences)); } catch {}
+  $('settings-feedback').textContent = '';
+  await tuneSenders();
+  if (generation !== preferenceGeneration || $('settings-feedback').textContent) return;
+  const camera = stream.getVideoTracks().find(track=>track.readyState==='live');
+  const size = camera?.getSettings();
+  $('settings-feedback').textContent = size?.width && size?.height ? `Настройки применены. Камера: ${size.width} × ${size.height}.` : 'Настройки сохранены. Применятся при включении камеры.';
+});
 async function stopScreen() {
   const old=shareStream; shareStream=undefined; old?.getTracks().forEach(t=>t.stop());
   await replaceOutgoing('video',liveTrack('video')); await tuneSenders(); renderMedia(); mediaMessage();
 }
 $('screen').onclick=async()=>{
+  $('call-settings').close();
   if(shareStream) return stopScreen();
   if(!navigator.mediaDevices?.getDisplayMedia) return toast('Показ экрана доступен в поддерживаемом браузере на компьютере.');
   if(!peers.size) return toast('Сначала дождитесь участников.');
   const generation=callGeneration;
   try {
-    const next=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:30}},audio:false});
+    const next=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:15,max:15}},audio:false});
     if(!inCall || generation!==callGeneration) { next.getTracks().forEach(t=>t.stop()); return; }
     shareStream=next; const track=next.getVideoTracks()[0]; track.contentHint='detail';
     await replaceOutgoing('video',track); track.onended=stopScreen; await tuneSenders(); renderMedia(); mediaMessage();
@@ -332,8 +439,9 @@ $('screen').onclick=async()=>{
 };
 function renderFullscreen() {
   $('call').classList.toggle('is-expanded',expanded); $('fullscreen').classList.toggle('active',expanded);
+  $('fullscreen').querySelector('span:last-child').textContent=expanded?'Выйти из полноэкранного режима':'На весь экран';
   $('fullscreen').setAttribute('aria-label',expanded?'Выйти из полноэкранного режима':'На весь экран'); $('fullscreen').setAttribute('aria-pressed',String(expanded));
-  $('exit-fullscreen').hidden=!expanded; document.body.classList.toggle('room-expanded',expanded);
+  document.body.classList.toggle('room-expanded',expanded);
 }
 async function enterFullscreen() {
   const operation = ++fullscreenOperation;
@@ -345,26 +453,42 @@ async function enterFullscreen() {
 }
 async function exitFullscreen() {
   ++fullscreenOperation;
-  expanded=false; focusedPeer=null; renderFullscreen(); renderRoom();
+  expanded=false; renderFullscreen(); renderRoom();
   if(document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} }
   expanded=false; renderFullscreen();
 }
-$('fullscreen').onclick=()=>expanded?exitFullscreen():enterFullscreen(); $('exit-fullscreen').onclick=exitFullscreen;
-document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement && expanded) { expanded=false; focusedPeer=null; renderFullscreen(); renderRoom(); } });
-document.addEventListener('keydown',e=>{if(e.key==='Escape' && expanded) exitFullscreen();});
+$('local-fit').onclick=()=>{
+  const cover = document.querySelector('.local-tile').classList.toggle('video-cover');
+  const label = cover ? 'Вписать своё видео целиком' : 'Заполнить своё видео';
+  $('local-fit').setAttribute('aria-pressed',String(cover)); $('local-fit').setAttribute('aria-label',label); $('local-fit').title=label;
+};
+function setZenMode(enabled) {
+  $('call').classList.toggle('zen-mode',enabled);
+  $('zen-mode').setAttribute('aria-checked',String(enabled));
+  $('zen-mode').querySelector('.toggle-state').textContent=enabled ? 'Включён' : 'Выключен';
+  try { localStorage.setItem('connect-zen-mode',enabled?'1':'0'); } catch {}
+}
+$('zen-mode').onclick=()=>setZenMode($('zen-mode').getAttribute('aria-checked')!=='true');
+try { setZenMode(localStorage.getItem('connect-zen-mode')==='1'); } catch {}
+$('fullscreen').onclick=()=>{ $('call-settings').close(); expanded?exitFullscreen():enterFullscreen(); };
+document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement && expanded) { expanded=false; renderFullscreen(); renderRoom(); } });
+document.addEventListener('keydown',e=>{if(e.key==='Escape' && expanded && !$('call-settings').open) exitFullscreen();});
 function endCall(description) {
-  inCall=false; callGeneration++; socket?.close();
+  $('call-settings').close();
+  inCall=false; document.body.classList.remove('in-call'); callGeneration++; socket?.close();
   for(const id of [...peers.keys()]) removePeer(id);
   stream.getTracks().forEach(t=>t.stop()); shareStream?.getTracks().forEach(t=>t.stop()); shareStream=undefined;
-  clearInterval(timerInterval); exitFullscreen(); $('call').hidden=true; $('lobby').hidden=true; $('ended').hidden=false;
-  $('ended-title').setAttribute('tabindex','-1'); $('ended-title').focus(); $('ended-description').textContent=description || 'Чтобы поговорить снова, создайте новый звонок.';
+  stream = new MediaStream();
+  clearInterval(timerInterval); startedAt = undefined; renderMedia(); exitFullscreen(); $('call').hidden=true; $('lobby').hidden=true; $('ended').hidden=false;
+  $('ended-title').setAttribute('tabindex','-1'); $('ended-title').focus(); $('ended-description').textContent=description || 'Вы можете снова войти в эту комнату по той же ссылке.';
 }
-$('hangup').onclick=()=>endCall(); $('restart').onclick=()=>{location.href='/';};
+$('hangup').onclick=()=>endCall(); $('restart').onclick=()=>navigate('/');
+$('rejoin').onclick=()=>{ renderRoute(); $('start').click(); };
 $('info-button').onclick=async()=>{ $('turn-info').textContent='Проверяем настройки…'; $('info').showModal(); try {const c=await loadConfig(); $('turn-info').textContent=c.hasTurn?'TURN настроен для соединений через закрытые сети.':'В некоторых мобильных и корпоративных сетях для связи потребуется TURN-сервер.';}catch{$('turn-info').textContent='Сервер недоступен.';} };
 $('close-info').onclick=()=>$('info').close();
 $('info').addEventListener('click',e=>{if(e.target===$('info')){const r=$('info').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('info').close();}});
 window.addEventListener('pagehide',()=>{socket?.close();for(const peer of peers.values())peer.pc.close();stream.getTracks().forEach(t=>t.stop());shareStream?.getTracks().forEach(t=>t.stop());});
-renderMedia();
+renderRoute();
 
 // Room chat travels over the same encrypted peer connections as media.
 // History stays in the browsers and is exchanged with newly connected participants.
