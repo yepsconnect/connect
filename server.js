@@ -10,6 +10,7 @@ const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/video-settings.js', ['video-settings.js', 'text/javascript']],
   ['/app.js', ['app.js', 'text/javascript']],
+  ['/boot.js', ['boot.js', 'text/javascript']],
   ['/entrance.js', ['entrance.js', 'text/javascript']],
   ['/style.css', ['style.css', 'text/css']],
   ['/favicon.svg', ['favicon.svg', 'image/svg+xml']],
@@ -28,6 +29,15 @@ const assets = new Map([
   ['/assets/fonts/onest-400.ttf', ['assets/fonts/onest-400.ttf', 'font/ttf']],
   ['/assets/fonts/onest-500.ttf', ['assets/fonts/onest-500.ttf', 'font/ttf']],
 ]);
+
+// Lobby text for /room/:id, matching renderRoute() in public/app.js.
+const joinScreenText = [
+  ['Готовы к разговору', 'Вас пригласили'],
+  ['>Новый звонок<', '>Войти в комнату<'],
+  ['Приглашение скопируется сразу после создания комнаты.', 'Проверьте камеру и микрофон перед входом.'],
+  ['<span>Вход по приглашению</span>', '<span>Повторный вход по той же ссылке</span>'],
+  ['>Создать звонок<', '>Присоединиться к звонку<'],
+];
 
 export function createApp({ publicUrl = process.env.PUBLIC_URL || '', iceServers, maxParticipants = Number(process.env.MAX_PARTICIPANTS) || 6, roomStorePath = process.env.ROOM_STORE_PATH || fileURLToPath(new URL('./.data/rooms.json', import.meta.url)) } = {}) {
   maxParticipants = Math.max(2, Math.min(12, Math.floor(maxParticipants)));
@@ -70,7 +80,18 @@ export function createApp({ publicUrl = process.env.PUBLIC_URL || '', iceServers
     const asset = /^\/room\/[\w-]{24}\/?$/.test(path) ? assets.get('/') : assets.get(path);
     if (!asset) return json(res, 404, { error: 'Not found' });
     try {
-      const data = await readFile(new URL(`./public/${asset[0]}`, import.meta.url));
+      let data = await readFile(new URL(`./public/${asset[0]}`, import.meta.url));
+      // Installed apps launch at start_url, so point it at the room the app was installed from.
+      const pageRoom = path.match(/^\/room\/([\w-]{24})\/?$/)?.[1];
+      if (pageRoom) {
+        // Render the join screen on the server so the create-call text never flashes before app.js runs.
+        let html = data.toString();
+        for (const [from, to] of joinScreenText) html = html.replace(from, to);
+        if (savedRooms.has(pageRoom)) html = html.replace('href="/manifest.webmanifest"', `href="/manifest.webmanifest?room=${pageRoom}"`);
+        data = Buffer.from(html);
+      }
+      const manifestRoom = path === '/manifest.webmanifest' && new URL(req.url, 'http://localhost').searchParams.get('room');
+      if (manifestRoom && savedRooms.has(manifestRoom)) data = Buffer.from(JSON.stringify({ ...JSON.parse(data), start_url: `/room/${manifestRoom}` }));
       res.writeHead(200, { 'Content-Type': /^(text\/|application\/(?:json|manifest\+json))/.test(asset[1]) ? `${asset[1]}; charset=utf-8` : asset[1] });
       res.end(req.method === 'HEAD' ? undefined : data);
     } catch { json(res, 500, { error: 'Не удалось загрузить приложение' }); }

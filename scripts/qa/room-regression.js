@@ -70,7 +70,7 @@ try {
   $('name').value='Очень длинное имя участника'; $('name').dispatchEvent(new Event('input'));
   verify('compactName',getComputedStyle($('local-name-text')).whiteSpace==='nowrap' && parseFloat(getComputedStyle($('local-name-text')).fontSize)<=11);
   verify('noHorizontalOverflow',document.documentElement.scrollWidth<=innerWidth);
-  const buttons=[...document.querySelectorAll('.toolbar .tool')].map(button=>button.getBoundingClientRect());
+  const buttons=[...document.querySelectorAll('.toolbar .tool')].filter(button=>!button.hidden).map(button=>button.getBoundingClientRect());
   verify('singleControlRow',buttons.every(rect=>Math.abs(rect.top-buttons[0].top)<1));
   verify('controlsFit',buttons.length===6 && buttons.every(rect=>rect.width>=44 && rect.height>=44 && rect.left>=0 && rect.right<=innerWidth));
   if (zenScreenshot) {

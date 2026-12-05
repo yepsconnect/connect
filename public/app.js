@@ -16,6 +16,7 @@ const paths = {
   link: '<path d="m10 13 4-4M8 15l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 3 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 1)"/>',
   screen: '<rect x="2" y="3" width="20" height="14" rx="3"/><path d="M8 21h8m-4-4v4m-3-12 3-3 3 3m-3-3v7"/>',
   fit: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 3v18M16 3v18"/>',
+  pip: '<rect x="2.5" y="4.5" width="19" height="15" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1"/>',
   expand: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/>',
   phone: '<path d="M3 10c5-5 13-5 18 0l1 5a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-3a13 13 0 0 0-8 0v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
@@ -53,6 +54,12 @@ if (!inviteRoom && /^[\w-]{24}$/.test(legacyRoom || '')) {
   inviteRoom = legacyRoom;
   history.replaceState(null, '', `/room/${inviteRoom}`);
 }
+// Installed PWAs always launch at start_url "/", so reopen the last room instead.
+const lastRoomKey = 'connect-last-room';
+function rememberRoom(id) {
+  try { if (id) localStorage.setItem(lastRoomKey, id); } catch {}
+  document.querySelector('link[rel="manifest"]')?.setAttribute('href', id ? `/manifest.webmanifest?room=${id}` : '/manifest.webmanifest');
+}
 let routeGeneration = 0;
 function navigate(path) {
   if (location.pathname !== path) history.pushState(null, '', path);
@@ -61,13 +68,13 @@ function navigate(path) {
 function renderRoute() {
   routeGeneration++;
   if (inCall) endCall();
-  inviteRoom = routeRoom(); room = inviteRoom;
+  inviteRoom = routeRoom(); room = inviteRoom; rememberRoom(inviteRoom);
   $('lobby').hidden = false; $('call').hidden = true; $('ended').hidden = true;
   $('invite-fallback').hidden = true;
   $('lobby-error').hidden = true;
   $('waiting-description').textContent = 'Отправьте приглашение друзьям.';
   $('start-label').textContent = inviteRoom ? 'Присоединиться к звонку' : 'Создать звонок';
-  $('setup-label').textContent = inviteRoom ? 'Вас пригласили' : 'Готовы к разговору';
+  $('setup-label').lastChild.textContent = inviteRoom ? ' Вас пригласили' : ' Готовы к разговору';
   $('setup-title').textContent = inviteRoom ? 'Войти в комнату' : 'Новый звонок';
   $('setup-description').textContent = inviteRoom ? 'Проверьте камеру и микрофон перед входом.' : 'Приглашение скопируется сразу после создания комнаты.';
   $('setup-note').lastElementChild.textContent = inviteRoom ? 'Повторный вход по той же ссылке' : 'Вход по приглашению';
@@ -116,6 +123,7 @@ function renderMedia() {
     }
   }
   $('local-muted').hidden = micOn && stream.getAudioTracks().some(t => t.readyState === 'live');
+  renderMediaSession();
   $('screen').classList.toggle('active', !!shareStream); $('screen').setAttribute('aria-pressed', String(!!shareStream));
   $('screen').setAttribute('aria-label', shareStream ? 'Остановить показ экрана' : 'Показать экран');
 }
@@ -205,7 +213,7 @@ $('start').onclick = async () => {
       if (!response.ok) throw new Error('Не удалось создать комнату.');
       const created = (await response.json()).id;
       if (navigation !== routeGeneration) return;
-      room = created; history.pushState(null, '', `/room/${room}`); inviteRoom = room;
+      room = created; history.pushState(null, '', `/room/${room}`); inviteRoom = room; rememberRoom(room);
     }
     const url = inviteUrl(); fulfillCopy?.(new Blob([url],{type:'text/plain'}));
     join();
@@ -227,6 +235,7 @@ function join() {
     chatRoom = room;
   }
   inCall = true; document.body.classList.add('in-call'); const generation = ++callGeneration;
+  setupMediaSession();
   $('lobby').hidden = true; $('ended').hidden = true; $('call').hidden = false;
   startedAt = Date.now(); updateTimer(); clearInterval(timerInterval); timerInterval = setInterval(updateTimer,1000);
   renderMedia(); renderRoom();
@@ -248,7 +257,7 @@ function join() {
 }
 function createTile(peer) {
   const tile = document.createElement('article'); tile.className = 'peer-tile'; tile.dataset.peerId = peer.id;
-  tile.innerHTML = '<video autoplay playsinline disablepictureinpicture></video><div class="peer-placeholder"><span class="peer-avatar"></span><span class="peer-hint">Подключаемся…</span></div><span class="peer-name"></span><button class="btn btn--secondary peer-menu-toggle" aria-expanded="false"></button><div class="peer-controls" hidden><button class="btn btn--secondary peer-control peer-audio"></button><button class="btn btn--secondary peer-control peer-video"></button><button class="btn btn--secondary peer-control peer-fit"></button></div>';
+  tile.innerHTML = '<video autoplay playsinline autopictureinpicture></video><div class="peer-placeholder"><span class="peer-avatar"></span><span class="peer-hint">Подключаемся…</span></div><span class="peer-name"></span><button class="btn btn--secondary peer-menu-toggle" aria-expanded="false"></button><div class="peer-controls" hidden><button class="btn btn--secondary peer-control peer-audio"></button><button class="btn btn--secondary peer-control peer-video"></button><button class="btn btn--secondary peer-control peer-fit"></button><button class="btn btn--secondary peer-control peer-pip" hidden></button></div>';
   peer.tile = tile; peer.video = tile.querySelector('video'); peer.hint = tile.querySelector('.peer-hint');
   peer.video.controls = false; peer.video.setAttribute('aria-label','Видео участника'); peer.video.srcObject = peer.remoteStream;
   const menu = tile.querySelector('.peer-controls'), toggle = tile.querySelector('.peer-menu-toggle');
@@ -256,15 +265,68 @@ function createTile(peer) {
   toggle.onclick = () => {
     const opening = menu.hidden; closePeerMenus();
     menu.hidden = !opening; toggle.setAttribute('aria-expanded',String(opening));
-    if (opening) menu.querySelector('button').focus();
+    if (opening) { placePeerMenu(menu, toggle); if (matchMedia('(pointer: fine)').matches) menu.querySelector('button').focus({preventScroll:true}); }
   };
   tile.querySelector('.peer-audio').onclick = () => { peer.localMuted = !peer.localMuted; peer.video.muted = peer.localMuted; if (!peer.localMuted) playPeer(peer); renderPeer(peer); closePeerMenus(); };
   tile.querySelector('.peer-video').onclick = () => {
     peer.localHidden = !peer.localHidden; peer.remoteStream.getVideoTracks().forEach(t => { t.enabled = !peer.localHidden; }); renderPeer(peer); closePeerMenus();
   };
   tile.querySelector('.peer-fit').onclick = () => { peer.cover = !peer.cover; renderPeer(peer); closePeerMenus(); };
+  // Picture-in-picture keeps the other person's video (and its audio) in a floating window over other apps.
+  const pip = tile.querySelector('.peer-pip');
+  pip.hidden = !pipSupported(peer.video);
+  pip.onclick = async () => {
+    closePeerMenus();
+    try { await togglePip(peer.video); } catch (error) { toast('Не удалось открыть видео в отдельном окне.'); }
+  };
+  for (const event of ['enterpictureinpicture','leavepictureinpicture','webkitpresentationmodechanged']) peer.video.addEventListener(event, () => renderPeer(peer));
   $('participants').append(tile); renderPeer(peer);
 }
+function pipSupported(video) {
+  return (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function') || video.webkitSupportsPresentationMode?.('picture-in-picture') === true;
+}
+function inPip(video) { return document.pictureInPictureElement === video || video.webkitPresentationMode === 'picture-in-picture'; }
+async function togglePip(video) {
+  if (inPip(video)) {
+    if (document.pictureInPictureElement === video) await document.exitPictureInPicture();
+    else video.webkitSetPresentationMode('inline');
+  } else if (typeof video.requestPictureInPicture === 'function' && document.pictureInPictureEnabled) await video.requestPictureInPicture();
+  else video.webkitSetPresentationMode('picture-in-picture');
+}
+// Automatic picture-in-picture. Chrome offers it to calls through the Media Session API when you switch
+// tab or app (its PiP window then also gets mic, camera and hang-up buttons); Safari may start it by itself
+// for the large playing video, which is why remote videos carry autopictureinpicture.
+function pipCandidate() {
+  const live = [...peers.values()].filter(p => p.pc.connectionState === 'connected' && !p.localHidden);
+  return live.find(p => p.screen) || live.find(p => p.camera) || live[0];
+}
+function setupMediaSession() {
+  const session = navigator.mediaSession; if (!session) return;
+  const handlers = {
+    enterpictureinpicture: async () => { const peer = pipCandidate(); if (peer && !inPip(peer.video)) await togglePip(peer.video).catch(() => {}); },
+    togglemicrophone: () => toggle('audio'),
+    togglecamera: () => toggle('video'),
+    hangup: () => endCall(),
+  };
+  for (const [action, handler] of Object.entries(handlers)) { try { session.setActionHandler(action, inCall ? handler : null); } catch {} }
+  try { session.metadata = inCall && typeof MediaMetadata === 'function' ? new MediaMetadata({ title: 'Звонок connect' }) : null; } catch {}
+  renderMediaSession();
+}
+function renderMediaSession() {
+  const session = navigator.mediaSession; if (!session || !inCall) return;
+  try { session.setMicrophoneActive?.(micOn && stream.getAudioTracks().some(t => t.readyState === 'live')); } catch {}
+  try { session.setCameraActive?.(cameraOn && stream.getVideoTracks().some(t => t.readyState === 'live')); } catch {}
+}
+// The menu lives in a fixed layer so a small video tile cannot clip it.
+function placePeerMenu(menu, toggle) {
+  const r = toggle.getBoundingClientRect(), gap = 8, margin = 12;
+  const below = innerHeight - r.bottom - gap - margin, above = r.top - gap - margin;
+  const up = below < Math.min(menu.scrollHeight, 220) && above > below;
+  Object.assign(menu.style, { position: 'fixed', left: 'auto', right: `${Math.max(margin, innerWidth - r.right)}px`,
+    top: up ? 'auto' : `${r.bottom + gap}px`, bottom: up ? `${innerHeight - r.top + gap}px` : 'auto',
+    maxHeight: `${Math.max(120, up ? above : below)}px`, overflowY: 'auto' });
+}
+addEventListener('resize', () => closePeerMenus());
 function renderPeer(peer) {
   const showVideo = !peer.localHidden && (peer.camera || peer.screen) && peer.remoteStream.getVideoTracks().some(t => !t.muted && t.readyState === 'live');
   peer.tile.classList.toggle('has-video',showVideo); peer.tile.classList.toggle('is-sharing',peer.screen);
@@ -280,6 +342,8 @@ function renderPeer(peer) {
   peer.tile.classList.toggle('video-cover',!!peer.cover);
   const fitLabel = peer.cover ? 'Вписать видео целиком' : 'Заполнить окно видео';
   fit.innerHTML = icon('fit') + `<span>${fitLabel}</span>`; fit.setAttribute('aria-label',`${fitLabel}: ${peer.name}`); fit.setAttribute('aria-pressed',String(!!peer.cover));
+  const pip = peer.tile.querySelector('.peer-pip'), pipLabel = inPip(peer.video) ? 'Вернуть видео в окно звонка' : 'Картинка в картинке';
+  pip.innerHTML = icon('pip') + `<span>${pipLabel}</span>`; pip.setAttribute('aria-label',`${pipLabel}: ${peer.name}`); pip.setAttribute('aria-pressed',String(inPip(peer.video)));
   peer.tile.querySelector('.peer-menu-toggle').setAttribute('aria-label',`Настройки участника ${peer.name}`);
 }
 function closePeerMenus() {
@@ -396,6 +460,7 @@ async function applySenderTuning() {
 
 function removePeer(id) {
   const peer=peers.get(id); if(!peer) return;
+  if (inPip(peer.video)) togglePip(peer.video).catch(()=>{});
   peer.pc.onconnectionstatechange=null; peer.pc.ontrack=null; peer.pc.onicecandidate=null; peer.pc.close(); peer.video.srcObject=null; peer.tile.remove(); peers.delete(id);
   renderRoom(); tuneSenders();
 }
@@ -404,7 +469,7 @@ async function copyInvite() {
   try { config=await loadConfig(); const url=inviteUrl(); if(await writeInvitation(url)) { $('settings-feedback').textContent='Приглашение скопировано.'; if (!$('call-settings').open) toast('Приглашение скопировано.'); } else showInvitation(url); } catch { toast('Не удалось получить приглашение. Проверьте сервер.'); }
 }
 $('invite').onclick=copyInvite;
-$('settings').onclick=()=>{ renderZenActions(); closePeerMenus(); $('settings-feedback').textContent=''; $('call-settings').showModal(); };
+$('settings').onclick=()=>{ renderZenActions(); closePeerMenus(); $('settings-feedback').textContent=''; $('viewport-info').textContent=viewportInfo(); $('call-settings').showModal(); };
 $('close-settings').onclick=()=>$('call-settings').close();
 $('video-quality').value=videoPreferences.quality;
 $('video-resolution').value=videoPreferences.resolution;
@@ -457,13 +522,45 @@ async function exitFullscreen() {
   if(document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} }
   expanded=false; renderFullscreen();
 }
+// Phones and tablets cannot capture the screen from a browser, so the button is hidden there.
+const canShareScreen = !!navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+$('screen').hidden = !canShareScreen;
+const canPip = (document.pictureInPictureEnabled && 'requestPictureInPicture' in HTMLVideoElement.prototype) || 'webkitSetPresentationMode' in HTMLVideoElement.prototype;
+$('pip').hidden = canShareScreen || !canPip;
+$('pip').innerHTML = icon('pip');
+$('pip').onclick = async () => {
+  const peer = [...peers.values()].find(p => inPip(p.video)) || pipCandidate();
+  if (!peer) return toast('Картинка в картинке появится, когда собеседник подключится.');
+  try { await togglePip(peer.video); } catch { toast('Не удалось открыть видео в отдельном окне.'); }
+};
+// Measures safe-area insets. A home-screen app on iPhone can get a viewport that starts under the status
+// bar yet stops short of the screen bottom; the home indicator is then outside it, so drop the bottom inset.
+function safeAreas() {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)';
+  document.body.append(probe); const cs = getComputedStyle(probe);
+  const result = { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 }; probe.remove(); return result;
+}
+function screenHeight() { return matchMedia('(orientation: landscape)').matches ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height); }
+function fitViewport() {
+  const safe = safeAreas(), standaloneApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const short = standaloneApp && /iPhone/.test(navigator.userAgent) && safe.top > 0 && screenHeight() - innerHeight > 20;
+  document.documentElement.classList.toggle('short-viewport', short);
+}
+function viewportInfo() {
+  const safe = safeAreas();
+  return `Экран ${innerWidth}×${innerHeight} из ${screen.width}×${screen.height}, отступы ${safe.top}/${safe.bottom}, ` +
+    `${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'приложение' : 'браузер'}${document.documentElement.classList.contains('short-viewport') ? ', обход iOS' : ''}`;
+}
+fitViewport(); addEventListener('resize', fitViewport); addEventListener('orientationchange', fitViewport);
 function renderZenActions() {
   const group = $('zen-actions');
   group.hidden = !$('call').classList.contains('zen-mode');
   group.replaceChildren();
   if (group.hidden) return;
-  for (const id of ['mic','camera','screen','chat-toggle','hangup']) {
+  for (const id of ['mic','camera','screen','pip','chat-toggle','hangup']) {
     const source = $(id), button = document.createElement('button');
+    if (source.hidden) continue;
     button.className = 'btn btn--secondary zen-action'; button.dataset.action = id;
     if (source.classList.contains('hangup')) button.classList.add('hangup');
     const label = source.getAttribute('aria-label');
@@ -489,6 +586,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape' && expanded && !$('c
 function endCall(description) {
   $('call-settings').close();
   inCall=false; document.body.classList.remove('in-call'); callGeneration++; socket?.close();
+  setupMediaSession();
   for(const id of [...peers.keys()]) removePeer(id);
   stream.getTracks().forEach(t=>t.stop()); shareStream?.getTracks().forEach(t=>t.stop()); shareStream=undefined;
   stream = new MediaStream();
@@ -513,7 +611,7 @@ function setChatOpen(open) {
   chatOpen = open; $('chat-panel').hidden = !open; $('call-workspace').classList.toggle('chat-open',open);
   $('chat-toggle').setAttribute('aria-expanded',String(open)); $('chat-toggle').classList.toggle('active',open);
   $('chat-toggle').setAttribute('aria-label',open?'Закрыть чат':'Открыть чат');
-  if (open) { unreadChat = 0; $('chat-unread').hidden = true; $('chat-input').focus(); $('chat-scroll').scrollTop = $('chat-scroll').scrollHeight; }
+  if (open) { unreadChat = 0; $('chat-unread').hidden = true; if (matchMedia('(pointer: fine)').matches) $('chat-input').focus(); else $('chat-heading').focus({preventScroll:true}); $('chat-scroll').scrollTop = $('chat-scroll').scrollHeight; }
   else $('chat-toggle').focus();
 }
 $('chat-toggle').onclick = () => setChatOpen(!chatOpen);

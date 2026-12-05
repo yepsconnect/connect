@@ -66,7 +66,7 @@ test('room URLs support reloads and install assets have valid metadata',async()=
   try {
     const {id}=await(await fetch(base+'/api/rooms',{method:'POST'})).json();
     for (const suffix of [`/room/${id}`,`/room/${id}/`]) {
-      const page=await fetch(base+suffix); assert.equal(page.status,200); assert.match(await page.text(),/href="\/manifest.webmanifest"/);
+      const page=await fetch(base+suffix); assert.equal(page.status,200); assert.match(await page.text(),new RegExp(`href="/manifest.webmanifest\\?room=${id}"`));
       assert.equal((await fetch(base+suffix,{method:'HEAD'})).status,200);
     }
     assert.equal((await fetch(base+'/room/invalid')).status,404);
@@ -92,4 +92,28 @@ test('saved room IDs can be rejoined after all users leave and the server restar
     assert.equal(await rejected(`${current.base.replace('http:','ws:')}/signal?room=${'x'.repeat(24)}`),404);
     assert.equal((await fetch(current.base+'/.data/rooms.json')).status,404);
   }finally{client?.terminate();await current.app.close();await rm(directory,{recursive:true,force:true});}
+});
+
+test('room pages link a manifest whose start_url reopens that room',async()=>{
+  const {app,base}=await start();
+  try {
+    const {id}=await(await fetch(base+'/api/rooms',{method:'POST'})).json();
+    assert.match(await(await fetch(`${base}/room/${id}`)).text(),new RegExp(`href="/manifest.webmanifest\\?room=${id}"`));
+    assert.equal((await(await fetch(`${base}/manifest.webmanifest?room=${id}`)).json()).start_url,`/room/${id}`);
+    assert.equal((await(await fetch(`${base}/manifest.webmanifest?room=${'x'.repeat(24)}`)).json()).start_url,'/');
+    assert.match(await(await fetch(`${base}/room/${'x'.repeat(24)}`)).text(),/href="\/manifest.webmanifest"/);
+    assert.equal((await(await fetch(base+'/manifest.webmanifest')).json()).id,'/');
+  }finally{await app.close();}
+});
+
+test('room pages are served with the join screen text so nothing flashes on load',async()=>{
+  const {app,base}=await start();
+  try {
+    const {id}=await(await fetch(base+'/api/rooms',{method:'POST'})).json();
+    const room=await(await fetch(`${base}/room/${id}`)).text();
+    for (const text of ['Вас пригласили','>Войти в комнату<','Проверьте камеру и микрофон перед входом.','Повторный вход по той же ссылке','>Присоединиться к звонку<']) assert.ok(room.includes(text),text);
+    for (const text of ['Готовы к разговору','>Новый звонок<','>Создать звонок<']) assert.ok(!room.includes(text),text);
+    const home=await(await fetch(base)).text(); assert.match(home,/>Создать звонок</); assert.match(home,/Готовы к разговору/);
+    assert.equal((await fetch(base+'/boot.js')).status,200);
+  }finally{await app.close();}
 });
