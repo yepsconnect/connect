@@ -265,7 +265,7 @@ body.in-call>.header,body.in-call>.footer{display:none!important}
 /* Call overlay geometry: one edge inset everywhere, safe areas respected (iOS PWA draws under the status bar).
    Top row: timer (left) and the peer menu (right). Bottom row: toolbar centred; on wide screens the name
    and the self-view share its baseline, on narrow ones they sit one edge above it. */
-#call{--edge:16px;--bar:54px;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);--safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px);--row-b:calc(var(--edge) + var(--safe-b));--above-bar:calc(var(--row-b) + var(--bar) + var(--edge))}
+#call{--edge:16px;--bar:54px;--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);--safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px);--row-b:max(var(--edge),var(--safe-b));--above-bar:calc(var(--row-b) + var(--bar) + var(--edge))}
 @media(max-width:540px){#call{--edge:12px}}
 .call-bottom{top:0;bottom:0;margin:0;flex-direction:row;justify-content:center;align-items:flex-end;padding:0 calc(var(--edge) + var(--safe-r)) var(--row-b) calc(var(--edge) + var(--safe-l))}
 .call-bottom .bottom-message,.call.zen-mode .bottom-message{top:calc(var(--edge) + var(--safe-t) + 8px);bottom:auto;left:calc(var(--edge) + var(--safe-l));transform:none;padding:6px 10px;border-radius:8px;background:#080b0cb3;color:#e8eef0;font-size:13px;line-height:16px}
@@ -322,6 +322,5 @@ body.in-call .toast{top:calc(76px + env(safe-area-inset-top,0px))}
 .call.zen-mode .stage:not(.is-group)>.local-tile{bottom:var(--row-b)}
 .peer-controls{z-index:30}
 #pip svg{width:22px;height:22px}
-.viewport-info{margin:0;font-size:11px;line-height:1.5;color:#6f7b6b}
 /* iPhone home-screen app whose viewport ends above the home indicator. */
 .short-viewport #call{--safe-b:0px}

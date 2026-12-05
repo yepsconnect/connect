@@ -277,21 +277,35 @@ function createTile(peer) {
   pip.hidden = !pipSupported(peer.video);
   pip.onclick = async () => {
     closePeerMenus();
-    try { await togglePip(peer.video); } catch (error) { toast('Не удалось открыть видео в отдельном окне.'); }
+    try { await togglePip(peer.video); } catch { toast('Не удалось открыть видео в отдельном окне.'); }
   };
-  for (const event of ['enterpictureinpicture','leavepictureinpicture','webkitpresentationmodechanged']) peer.video.addEventListener(event, () => renderPeer(peer));
+  for (const event of ['enterpictureinpicture','leavepictureinpicture','webkitpresentationmodechanged','loadedmetadata']) peer.video.addEventListener(event, () => renderPeer(peer));
   $('participants').append(tile); renderPeer(peer);
 }
+// WebKit answers for the element itself: on iPhone a call video reports no PiP support even though the
+// standard API exists (it then fails with NotSupportedError), so WebKit's answer wins where it is present.
 function pipSupported(video) {
-  return (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function') || video.webkitSupportsPresentationMode?.('picture-in-picture') === true;
+  if (typeof video.webkitSupportsPresentationMode === 'function') return video.webkitSupportsPresentationMode('picture-in-picture');
+  return !!document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function' && !video.disablePictureInPicture;
+}
+function renderPipButton() {
+  $('pip').hidden = canShareScreen || ![...peers.values()].some(p => pipSupported(p.video));
 }
 function inPip(video) { return document.pictureInPictureElement === video || video.webkitPresentationMode === 'picture-in-picture'; }
 async function togglePip(video) {
   if (inPip(video)) {
     if (document.pictureInPictureElement === video) await document.exitPictureInPicture();
     else video.webkitSetPresentationMode('inline');
-  } else if (typeof video.requestPictureInPicture === 'function' && document.pictureInPictureEnabled) await video.requestPictureInPicture();
-  else video.webkitSetPresentationMode('picture-in-picture');
+    return;
+  }
+  // WebKit's own call is synchronous, so it keeps the tap that iOS requires; the standard API is the fallback.
+  if (video.webkitSupportsPresentationMode?.('picture-in-picture')) {
+    video.webkitSetPresentationMode('picture-in-picture');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    if (inPip(video)) return;
+  }
+  if (typeof video.requestPictureInPicture === 'function' && document.pictureInPictureEnabled) await video.requestPictureInPicture();
+  else throw new Error(video.webkitSupportsPresentationMode ? 'webkit presentation mode did not switch' : 'picture-in-picture is not available');
 }
 // Automatic picture-in-picture. Chrome offers it to calls through the Media Session API when you switch
 // tab or app (its PiP window then also gets mic, camera and hang-up buttons); Safari may start it by itself
@@ -342,8 +356,9 @@ function renderPeer(peer) {
   peer.tile.classList.toggle('video-cover',!!peer.cover);
   const fitLabel = peer.cover ? 'Вписать видео целиком' : 'Заполнить окно видео';
   fit.innerHTML = icon('fit') + `<span>${fitLabel}</span>`; fit.setAttribute('aria-label',`${fitLabel}: ${peer.name}`); fit.setAttribute('aria-pressed',String(!!peer.cover));
+  renderPipButton();
   const pip = peer.tile.querySelector('.peer-pip'), pipLabel = inPip(peer.video) ? 'Вернуть видео в окно звонка' : 'Картинка в картинке';
-  pip.innerHTML = icon('pip') + `<span>${pipLabel}</span>`; pip.setAttribute('aria-label',`${pipLabel}: ${peer.name}`); pip.setAttribute('aria-pressed',String(inPip(peer.video)));
+  pip.hidden = !pipSupported(peer.video); pip.innerHTML = icon('pip') + `<span>${pipLabel}</span>`; pip.setAttribute('aria-label',`${pipLabel}: ${peer.name}`); pip.setAttribute('aria-pressed',String(inPip(peer.video)));
   peer.tile.querySelector('.peer-menu-toggle').setAttribute('aria-label',`Настройки участника ${peer.name}`);
 }
 function closePeerMenus() {
@@ -365,7 +380,7 @@ function renderRoom() {
   $('stage').classList.toggle('is-group',peers.size > 1); $('participants').dataset.count = String(peers.size + (peers.size > 1 ? 1 : 0));
   const local = document.querySelector('.local-tile');
   if (peers.size > 1) $('participants').append(local); else $('stage').append(local);
-  renderChatStatus();
+  renderChatStatus(); renderPipButton();
 }
 function makePeer(id,offerer) {
   const peer = {id,pc:new RTCPeerConnection({iceServers:config.iceServers}),queue:Promise.resolve(),candidates:[],remoteStream:new MediaStream(),name:'Участник',camera:true,screen:false,localMuted:false,localHidden:false};
@@ -469,7 +484,7 @@ async function copyInvite() {
   try { config=await loadConfig(); const url=inviteUrl(); if(await writeInvitation(url)) { $('settings-feedback').textContent='Приглашение скопировано.'; if (!$('call-settings').open) toast('Приглашение скопировано.'); } else showInvitation(url); } catch { toast('Не удалось получить приглашение. Проверьте сервер.'); }
 }
 $('invite').onclick=copyInvite;
-$('settings').onclick=()=>{ renderZenActions(); closePeerMenus(); $('settings-feedback').textContent=''; $('viewport-info').textContent=viewportInfo(); $('call-settings').showModal(); };
+$('settings').onclick=()=>{ renderZenActions(); closePeerMenus(); $('settings-feedback').textContent=''; $('call-settings').showModal(); };
 $('close-settings').onclick=()=>$('call-settings').close();
 $('video-quality').value=videoPreferences.quality;
 $('video-resolution').value=videoPreferences.resolution;
@@ -525,8 +540,7 @@ async function exitFullscreen() {
 // Phones and tablets cannot capture the screen from a browser, so the button is hidden there.
 const canShareScreen = !!navigator.mediaDevices?.getDisplayMedia && !/Android|iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 $('screen').hidden = !canShareScreen;
-const canPip = (document.pictureInPictureEnabled && 'requestPictureInPicture' in HTMLVideoElement.prototype) || 'webkitSetPresentationMode' in HTMLVideoElement.prototype;
-$('pip').hidden = canShareScreen || !canPip;
+$('pip').hidden = true;
 $('pip').innerHTML = icon('pip');
 $('pip').onclick = async () => {
   const peer = [...peers.values()].find(p => inPip(p.video)) || pipCandidate();
@@ -546,11 +560,6 @@ function fitViewport() {
   const safe = safeAreas(), standaloneApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const short = standaloneApp && /iPhone/.test(navigator.userAgent) && safe.top > 0 && screenHeight() - innerHeight > 20;
   document.documentElement.classList.toggle('short-viewport', short);
-}
-function viewportInfo() {
-  const safe = safeAreas();
-  return `Экран ${innerWidth}×${innerHeight} из ${screen.width}×${screen.height}, отступы ${safe.top}/${safe.bottom}, ` +
-    `${matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 'приложение' : 'браузер'}${document.documentElement.classList.contains('short-viewport') ? ', обход iOS' : ''}`;
 }
 fitViewport(); addEventListener('resize', fitViewport); addEventListener('orientationchange', fitViewport);
 function renderZenActions() {
