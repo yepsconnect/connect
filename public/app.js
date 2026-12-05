@@ -404,7 +404,7 @@ async function copyInvite() {
   try { config=await loadConfig(); const url=inviteUrl(); if(await writeInvitation(url)) { $('settings-feedback').textContent='Приглашение скопировано.'; if (!$('call-settings').open) toast('Приглашение скопировано.'); } else showInvitation(url); } catch { toast('Не удалось получить приглашение. Проверьте сервер.'); }
 }
 $('invite').onclick=copyInvite;
-$('settings').onclick=()=>{ closePeerMenus(); $('settings-feedback').textContent=''; $('call-settings').showModal(); };
+$('settings').onclick=()=>{ renderZenActions(); closePeerMenus(); $('settings-feedback').textContent=''; $('call-settings').showModal(); };
 $('close-settings').onclick=()=>$('call-settings').close();
 $('video-quality').value=videoPreferences.quality;
 $('video-resolution').value=videoPreferences.resolution;
@@ -457,13 +457,26 @@ async function exitFullscreen() {
   if(document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} }
   expanded=false; renderFullscreen();
 }
-$('local-fit').onclick=()=>{
-  const cover = document.querySelector('.local-tile').classList.toggle('video-cover');
-  const label = cover ? 'Вписать своё видео целиком' : 'Заполнить своё видео';
-  $('local-fit').setAttribute('aria-pressed',String(cover)); $('local-fit').setAttribute('aria-label',label); $('local-fit').title=label;
-};
+function renderZenActions() {
+  const group = $('zen-actions');
+  group.hidden = !$('call').classList.contains('zen-mode');
+  group.replaceChildren();
+  if (group.hidden) return;
+  for (const id of ['mic','camera','screen','chat-toggle','hangup']) {
+    const source = $(id), button = document.createElement('button');
+    button.className = 'btn btn--secondary zen-action'; button.dataset.action = id;
+    if (source.classList.contains('hangup')) button.classList.add('hangup');
+    const label = source.getAttribute('aria-label');
+    button.innerHTML = source.querySelector('svg')?.outerHTML || '';
+    const text = document.createElement('span'); text.textContent = label; button.append(text);
+    if (source.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed',source.getAttribute('aria-pressed'));
+    button.onclick=()=>{ $('call-settings').close(); source.click(); };
+    group.append(button);
+  }
+}
 function setZenMode(enabled) {
   $('call').classList.toggle('zen-mode',enabled);
+  renderZenActions();
   $('zen-mode').setAttribute('aria-checked',String(enabled));
   $('zen-mode').querySelector('.toggle-state').textContent=enabled ? 'Включён' : 'Выключен';
   try { localStorage.setItem('connect-zen-mode',enabled?'1':'0'); } catch {}

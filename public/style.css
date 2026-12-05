@@ -242,9 +242,7 @@ body.in-call>.header,body.in-call>.footer{display:none!important}
 .call-workspace.chat-open{padding-top:12px;padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .settings-action.active{background:#293c20;color:#d0ff8e;border-color:#6c8c42}
 /* Each video has its own fit preference. */
-.peer-tile.video-cover>video,.local-tile.video-cover>video{object-fit:cover}
-.local-fit{position:absolute;top:2px;right:2px;z-index:4;width:44px;height:44px;min-height:44px;padding:10px;border:0;border-radius:10px;background:#10201999;color:#e5efdf}
-.local-fit svg{width:16px;height:16px}
+.peer-tile.video-cover>video{object-fit:cover}
 .call-bottom .toolbar{gap:4px}
 .call-bottom .bottom-message{left:max(12px,env(safe-area-inset-left));transform:none;bottom:calc(7px + env(safe-area-inset-bottom));padding:2px 5px;border-radius:5px;background:#080b0c88}
 #zen-mode{justify-content:space-between}
@@ -255,3 +253,11 @@ body.in-call>.header,body.in-call>.footer{display:none!important}
 .call.zen-mode .bottom-message{bottom:calc(10px + env(safe-area-inset-bottom))}
 .call.zen-mode .stage:not(.is-group)>.local-tile{bottom:calc(116px + env(safe-area-inset-bottom))}
 .call.zen-mode .call-bottom{flex-direction:row;align-items:flex-end}
+
+/* Zen leaves one settings button; all other call actions live in its dialog. */
+.call.zen-mode .toolbar{display:flex;padding:4px;gap:0;border-radius:14px}
+.call.zen-mode .toolbar>.tool:not(#settings){display:none}
+.call.zen-mode .stage:not(.is-group)>.local-tile{bottom:calc(80px + env(safe-area-inset-bottom))}
+#zen-actions{gap:8px}
+#zen-actions .zen-action{width:100%;justify-content:flex-start;gap:12px;min-height:44px;padding:10px 12px}
+#zen-actions .hangup{color:#ffaaa3;border-color:#87443d}

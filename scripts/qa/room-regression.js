@@ -44,11 +44,10 @@ try {
   verify('extraControlsInSettings',['fullscreen'].every(id=>$(id).closest('#call-settings')));
   verify('screenInToolbar',$('screen').closest('.toolbar')!==null);
   verify('noGlobalCover',!$('video-fit'));
+  verify('noThumbnailFit',!$('local-fit'));
   verify('noFooter',!document.querySelector('footer'));
   verify('videoFillsViewport',Math.abs($('stage').getBoundingClientRect().height-innerHeight)<2);
   verify('videoFitsByDefault',getComputedStyle($('local-video')).objectFit==='contain');
-  $('local-fit').click();verify('coverSwitch',getComputedStyle($('local-video')).objectFit==='cover');
-  $('local-fit').click();verify('containSwitch',getComputedStyle($('local-video')).objectFit==='contain');
   verify('timerInBottomPanel', $('timer').closest('.bottom-message') !== null);
   verify('removedCallCopy',!$('call').textContent.includes('Все в одной комнате') && !$('call').textContent.includes('Зашифрованный звонок') && !$('exit-fullscreen'));
   await pause(1100);
@@ -77,7 +76,10 @@ try {
   if (zenScreenshot) {
     $('zen-mode').click();
     const toolbar=document.querySelector('.toolbar').getBoundingClientRect();
-    verify('zenCompactCorner',innerWidth-toolbar.right<=20 && toolbar.width<160 && toolbar.height<=104);
+    verify('zenCompactCorner',innerWidth-toolbar.right<=20 && toolbar.width<=56 && toolbar.height<=56);
+    verify('zenSingleButton',[...document.querySelectorAll('.toolbar>.tool')].filter(button=>getComputedStyle(button).display!=='none').map(button=>button.id).join(',')==='settings');
+    $('settings').click();verify('zenActionsInsideSettings',$('zen-actions').querySelectorAll('button').length===5);
+    $('close-settings').click();
     verify('timerBottomLeft',$('timer').getBoundingClientRect().left<30);
   }
   window.roomRegression = {passed:true,width:innerWidth,checks};

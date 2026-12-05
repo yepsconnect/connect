@@ -61,7 +61,7 @@
       <div class="stage" id="stage">
         <div id="participants" class="participants" aria-label="Участники звонка"></div>
         <div id="waiting" class="waiting"><div class="waiting-graphic" aria-hidden="true"><span data-icon="video"></span><span class="waiting-connector"></span><span data-icon="user"></span></div><h2 id="waiting-title">Комната готова</h2><p id="waiting-description">Приглашение скопировано. Отправьте его друзьям.</p></div>
-        <div class="local-tile"><button id="local-fit" class="btn btn--secondary local-fit" aria-label="Заполнить своё видео" aria-pressed="false" title="Заполнить своё видео" data-icon="fit"></button><video id="local-video" autoplay playsinline muted aria-label="Ваше видео"></video><div class="local-avatar" id="local-avatar">Т</div><span class="local-name"><span id="local-name-text">Вы</span><span id="local-muted" data-icon="mic-off" hidden></span></span></div>
+        <div class="local-tile"><video id="local-video" autoplay playsinline muted aria-label="Ваше видео"></video><div class="local-avatar" id="local-avatar">Т</div><span class="local-name"><span id="local-name-text">Вы</span><span id="local-muted" data-icon="mic-off" hidden></span></span></div>
       </div>
       <aside class="chat-panel" id="chat-panel" aria-labelledby="chat-heading" hidden>
         <div class="chat-header"><div><h2 id="chat-heading">Чат комнаты</h2><p id="chat-status">Сообщения этой комнаты</p></div><button id="close-chat" class="btn btn--secondary icon-button" aria-label="Закрыть чат" data-icon="close"></button></div>
@@ -73,6 +73,7 @@
       <dialog id="call-settings" aria-labelledby="settings-title">
         <button id="close-settings" class="btn btn--secondary icon-button close-dialog" data-icon="close" aria-label="Закрыть настройки"></button>
         <h2 id="settings-title">Настройки звонка</h2>
+        <div id="zen-actions" class="settings-group" hidden aria-label="Управление звонком"></div>
         <div class="settings-group"><h3>Приглашение</h3><button id="invite" class="btn btn--secondary"><span data-icon="link"></span>Скопировать приглашение</button>
       <div id="invite-fallback" class="invite-fallback" hidden><label for="invite-link">Приглашение в комнату</label><input id="invite-link" readonly aria-label="Ссылка приглашения"><span>Скопируйте ссылку и отправьте друзьям</span></div>
         </div>
